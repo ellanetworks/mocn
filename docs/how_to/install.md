@@ -26,6 +26,27 @@ Choose one of the installation methods below.
     sudo snap start --enable ella-mocn.mocnd
     ```
 
+=== "Binary"
+
+    Download and extract Ella MOCN (replace `amd64` with `arm64` on arm64 hosts):
+
+    ```shell
+    curl -L https://github.com/ellanetworks/mocn/releases/latest/download/ella-mocn-linux-amd64.tar.gz | tar xz
+    cd ella-mocn-linux-amd64
+    ```
+
+    Configure Ella MOCN:
+
+    ```shell
+    vim mocn.yaml
+    ```
+
+    Start Ella MOCN:
+
+    ```shell
+    ./mocn --config mocn.yaml
+    ```
+
 === "Source"
 
     Install the required dependencies:
