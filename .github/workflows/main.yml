@@ -55,6 +55,8 @@ jobs:
   snap-strict-test:
     needs: [snap-build]
     uses: ./.github/workflows/snap-strict-test.yaml
+  binary-build:
+    uses: ./.github/workflows/binary-build.yaml
   chart-lint:
     uses: ./.github/workflows/chart-lint.yaml
   k8s-smoke:

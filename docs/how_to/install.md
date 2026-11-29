@@ -26,6 +26,27 @@ Choose one of the installation methods below.
     sudo snap start --enable ella-mocn.mocnd
     ```
 
+=== "Binary"
+
+    Download and extract Ella MOCN (replace `amd64` with `arm64` on arm64 hosts):
+
+    ```shell
+    curl -L https://github.com/ellanetworks/mocn/releases/latest/download/ella-mocn-linux-amd64.tar.gz | tar xz
+    cd ella-mocn-linux-amd64
+    ```
+
+    Configure Ella MOCN:
+
+    ```shell
+    vim mocn.yaml
+    ```
+
+    Start Ella MOCN:
+
+    ```shell
+    ./mocn --config mocn.yaml
+    ```
+
 === "Source"
 
     Install the required dependencies:
@@ -143,7 +164,7 @@ Choose one of the installation methods below.
     Deploy Ella MOCN:
 
     ```shell
-    helm install ella-mocn oci://ghcr.io/ellanetworks/charts/ella-mocn --version 0.0.1 --namespace ella --create-namespace -f values.yaml
+    helm install ella-mocn oci://ghcr.io/ellanetworks/charts/ella-mocn --namespace ella --create-namespace -f values.yaml
     ```
 
     Open the UI and API on your machine:
