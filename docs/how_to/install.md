@@ -143,7 +143,7 @@ Choose one of the installation methods below.
     Deploy Ella MOCN:
 
     ```shell
-    helm install ella-mocn oci://ghcr.io/ellanetworks/charts/ella-mocn --version 0.0.1 --namespace ella --create-namespace -f values.yaml
+    helm install ella-mocn oci://ghcr.io/ellanetworks/charts/ella-mocn --namespace ella --create-namespace -f values.yaml
     ```
 
     Open the UI and API on your machine:
