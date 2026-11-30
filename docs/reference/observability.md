@@ -38,7 +38,7 @@ Ella MOCN exposes Prometheus metrics at [`GET /api/v1/metrics`](api/metrics.md).
 
 | Metric | Type | Labels | Description |
 |---|---|---|---|
-| `ellamocn_radio_admission` | Gauge | `interface`, `admission` (`allowed`, `not_listed`, `address_not_allowed`, `plmn_not_allowed`, `tac_not_allowed`) | Radios with an S1 or NG Setup, by the result of the [radio allowlist](api/radio_allowlist.md) check on their last setup, in either admission mode. |
+| `ellamocn_radio_admission` | Gauge | `interface`, `admission` (`allowed`, `any_radio`, `not_listed`, `address_not_allowed`, `plmn_not_allowed`, `tac_not_allowed`) | Radios with an S1 or NG Setup, by the [radio allowlist](api/radio_allowlist.md) entry their last setup matched (`allowed`: their own entry; `any_radio`: the Any radio entry), or why none matched. |
 | `ellamocn_radio_associations` | Gauge | `interface`, `state` (`connected`, `up`, `setup_failed`) | Radios connected, by state: `connected` before the S1 or NG Setup, `up` after, `setup_failed` after Ella MOCN rejected the last S1 or NG Setup. |
 | `ellamocn_core_associations` | Gauge | `interface`, `operator`, `state` (`disconnected`, `connected`, `up`, `setup_failed`) | Associations to MMEs and AMFs, by operator and state. |
 | `ellamocn_core_overloaded` | Gauge | `interface`, `operator` | MMEs and AMFs reporting overload, by operator. |

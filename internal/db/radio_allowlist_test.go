@@ -12,7 +12,7 @@ func allowedENB() AllowedRadio {
 		GlobalENBID: &GlobalENBID{PLMN: PLMN{MCC: "001", MNC: "01"}, Type: ENBIDHome, ID: 1 << 27},
 		Addresses:   []netip.Prefix{netip.MustParsePrefix("10.0.1.0/24"), netip.MustParsePrefix("2001:db8::7/128")},
 		PLMNs:       []PLMN{{MCC: "001", MNC: "01"}, {MCC: "001", MNC: "002"}},
-		TACs:        []uint32{1, 2},
+		TACs:        []uint32{2, 1},
 	}
 }
 
@@ -24,25 +24,30 @@ func allowedGNB() AllowedRadio {
 	}
 }
 
-func TestRadioAdmissionDefaultsToOpen(t *testing.T) {
+func TestRadioAllowlistStartsWithAnyRadio(t *testing.T) {
 	d := openTestDB(t)
 
-	mode, err := d.GetRadioAdmission(t.Context())
-	if err != nil || mode != RadioAdmissionOpen {
-		t.Fatalf("admission = %q, %v, want open", mode, err)
+	list, err := d.ListAllowedRadios(t.Context())
+	if err != nil || len(list) != 1 || !list[0].AnyRadio || list[0].Ref() != AnyRadioRef || list[0].Addresses != nil ||
+		list[0].PLMNs != nil || list[0].TACs != nil {
+		t.Fatalf("allowlist = %+v, %v, want only the Any radio entry", list, err)
 	}
 
-	if err := d.SetRadioAdmission(t.Context(), RadioAdmissionAllowlist); err != nil {
+	if _, err := d.CreateAllowedRadio(t.Context(), AllowedRadio{AnyRadio: true}); !errors.Is(err, ErrDuplicate) {
+		t.Fatalf("second Any radio entry: %v", err)
+	}
+
+	narrowed := AllowedRadio{AnyRadio: true, PLMNs: []PLMN{{MCC: "001", MNC: "01"}}}
+	if err := d.UpdateAllowedRadio(t.Context(), narrowed); err != nil {
 		t.Fatal(err)
 	}
 
-	list, err := d.GetRadioAllowlist(t.Context())
-	if err != nil || list.Admission != RadioAdmissionAllowlist || len(list.Radios) != 0 {
-		t.Fatalf("allowlist = %+v, %v", list, err)
+	if err := d.DeleteAllowedRadio(t.Context(), AnyRadioRef); err != nil {
+		t.Fatal(err)
 	}
 
-	if err := d.SetRadioAdmission(t.Context(), "closed"); !errors.Is(err, ErrConstraintCheck) {
-		t.Fatalf("invalid mode: %v", err)
+	if list, err := d.ListAllowedRadios(t.Context()); err != nil || len(list) != 0 {
+		t.Fatalf("allowlist after delete = %+v, %v", list, err)
 	}
 }
 
@@ -50,7 +55,7 @@ func TestAllowedRadios(t *testing.T) {
 	d := openTestDB(t)
 	ctx := t.Context()
 
-	for _, r := range []AllowedRadio{allowedENB(), allowedGNB()} {
+	for _, r := range []AllowedRadio{allowedGNB(), allowedENB()} {
 		if _, err := d.CreateAllowedRadio(ctx, r); err != nil {
 			t.Fatalf("create %s: %v", r.Ref(), err)
 		}
@@ -79,16 +84,17 @@ func TestAllowedRadios(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	list, err := d.GetRadioAllowlist(ctx)
-	if err != nil || len(list.Radios) != 2 {
+	list, err := d.ListAllowedRadios(ctx)
+	if err != nil || len(list) != 3 || !list[0].AnyRadio {
 		t.Fatalf("allowlist = %+v, %v", list, err)
 	}
 
-	if r := list.Radios[0]; r.Ref() != updated.Ref() || r.Addresses != nil || !reflect.DeepEqual(r.TACs, []uint32{7}) {
+	if r := list[1]; r.Ref() != updated.Ref() || r.Addresses != nil || !reflect.DeepEqual(r.TACs, []uint32{7}) {
 		t.Fatalf("updated radio = %+v", r)
 	}
 
-	if err := d.UpdateAllowedRadio(ctx, AllowedRadio{GlobalGNBID: &GlobalGNBID{PLMN: PLMN{MCC: "001", MNC: "01"}, ID: 1, Length: 22}}); !errors.Is(err, ErrNotFound) {
+	unknown := AllowedRadio{GlobalGNBID: &GlobalGNBID{PLMN: PLMN{MCC: "001", MNC: "01"}, ID: 1, Length: 22}}
+	if err := d.UpdateAllowedRadio(ctx, unknown); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("update unknown radio: %v", err)
 	}
 
@@ -123,8 +129,14 @@ func TestAllowedRadioChecks(t *testing.T) {
 		}
 	}
 
-	if _, err := d.CreateAllowedRadio(t.Context(), AllowedRadio{}); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("no identity: %v", err)
+	for name, r := range map[string]AllowedRadio{
+		"no identity":          {},
+		"any radio with an ID": {AnyRadio: true, GlobalGNBID: allowedGNB().GlobalGNBID},
+		"both eNB and gNB IDs": {GlobalENBID: allowedENB().GlobalENBID, GlobalGNBID: allowedGNB().GlobalGNBID},
+	} {
+		if _, err := d.CreateAllowedRadio(t.Context(), r); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: %v, want invalid", name, err)
+		}
 	}
 
 	dup := allowedGNB()

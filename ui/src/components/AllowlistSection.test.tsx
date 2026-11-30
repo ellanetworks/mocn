@@ -2,11 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { authFor, type Auth } from "@/contexts/AuthContext";
-import RadioAllowlist from "@/components/AllowlistSection";
 import RadioDetail from "@/pages/RadioDetail";
 import Radios from "@/pages/Radios";
 import type { Operator } from "@/queries/operators";
-import type { AdmissionMode, AllowlistEntry } from "@/queries/radio_allowlist";
+import type { AllowlistEntry } from "@/queries/radio_allowlist";
 import type { Radio } from "@/queries/radios";
 import { RoleID } from "@/queries/users";
 import { page } from "@/test/fixtures";
@@ -14,8 +13,17 @@ import { adminAuth, json, readOnlyAuth, renderWithClient } from "@/test/render";
 
 const networkManagerAuth = authFor("nm@example.com", RoleID.NetworkManager);
 
+const ANY_ENTRY: AllowlistEntry = {
+  ref: "any",
+  any_radio: true,
+  addresses: [],
+  plmns: [],
+  tacs: [],
+};
+
 const ENB_ENTRY: AllowlistEntry = {
   ref: "eNB:001-01:MacroeNB-0019b",
+  any_radio: false,
   type: "eNB",
   global_enb_id: {
     plmn: { mcc: "001", mnc: "01" },
@@ -29,6 +37,7 @@ const ENB_ENTRY: AllowlistEntry = {
 
 const GNB_ENTRY: AllowlistEntry = {
   ref: "gNB:001-01:00019c@24",
+  any_radio: false,
   type: "gNB",
   global_gnb_id: {
     plmn: { mcc: "001", mnc: "01" },
@@ -80,7 +89,7 @@ const UNLISTED: Radio = {
     },
   ],
   state: "up",
-  admission: "not_listed",
+  admission: "any_radio",
   connected_at: "2026-11-12T10:00:00Z",
   tnl_addresses: ["10.0.0.5"],
   ue_connections: 2,
@@ -100,8 +109,8 @@ const MISMATCHED: Radio = {
   admission: "plmn_not_allowed",
   tnl_addresses: ["10.0.3.1"],
   configuration_update_failure: {
-    cause: "Unknown PLMN",
-    reason: "the PLMN 001-02 is not on the radio allowlist",
+    cause: "Unspecified",
+    reason: "PLMN 001-02 is not allowed for eNB:001-01:MacroeNB-0019b",
     at: "2026-11-12T10:05:00Z",
   },
 };
@@ -125,8 +134,7 @@ const REFUSED: Radio = {
   state: "setup_failed",
   setup_failure: {
     cause: "Unspecified",
-    reason:
-      "the Global gNB ID gNB:001-03:000002@22 is not on the radio allowlist",
+    reason: "gNB:001-03:000002@22 is not on the radio allowlist",
     at: "2026-11-12T10:00:21Z",
   },
   admission: "not_listed",
@@ -152,19 +160,16 @@ interface Request {
 }
 
 const serve = ({
-  entries = [ENB_ENTRY, GNB_ENTRY],
+  entries = [ANY_ENTRY, ENB_ENTRY, GNB_ENTRY],
   radios = [LISTED],
-  mode = "open",
   answer,
 }: {
   entries?: AllowlistEntry[];
   radios?: Radio[];
-  mode?: AdmissionMode;
   answer?: (req: Request) => Response | undefined;
 } = {}) => {
   const requests: Request[] = [];
   const store = new Map(entries.map((e) => [e.ref, e]));
-  let current = mode;
   vi.stubGlobal(
     "fetch",
     vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -181,12 +186,6 @@ const serve = ({
         if (answered) return Promise.resolve(answered);
       }
       const reply = (): Response => {
-        if (path === "/api/v1/radio-admission") {
-          if (req.method === "PUT") {
-            current = (req.body as { mode: AdmissionMode }).mode;
-          }
-          return json(200, { result: { mode: current } });
-        }
         if (path === "/api/v1/radio-allowlist") {
           if (req.method === "POST") {
             return json(201, { result: { ref: "new", ...(req.body as {}) } });
@@ -232,14 +231,16 @@ const renderAt = (path: string, auth: Auth = adminAuth) =>
       <Routes>
         <Route path="/radios" element={<Radios />} />
         <Route path="/radios/:ref" element={<RadioDetail />} />
-        <Route path="/radio-allowlist" element={<RadioAllowlist />} />
       </Routes>
     </MemoryRouter>,
     auth,
   );
 
+const allowlist = () =>
+  within(screen.getByRole("grid", { name: "Radio Allowlist" }));
+
 const rows = () =>
-  within(screen.getByRole("grid", { name: "Radio Allowlist" }))
+  allowlist()
     .getAllByRole("row")
     .slice(1)
     .map((row) =>
@@ -266,93 +267,77 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("Radio Allowlist", () => {
-  it("lists the allowed radios", async () => {
+const ENB_ID = "001-01 · Macro (20 bits) · 411";
+
+const GNB_ID = "001-01 · 412 (24 bits)";
+
+const enabled = async (name: string) => {
+  const button = await screen.findByRole("button", { name });
+  await waitFor(() => expect(button).toBeEnabled());
+  return button;
+};
+
+const openAdd = async () => {
+  fireEvent.click(await screen.findByRole("button", { name: "Add entry" }));
+  await screen.findByRole("dialog", { name: "Add Allowlist Entry" });
+};
+
+describe("Allowlist", () => {
+  it("lists the entries under the radios", async () => {
     serve();
 
-    renderAt("/radio-allowlist");
+    renderAt("/radios");
 
+    await waitFor(() => expect(rows()).toHaveLength(3));
     expect(
-      await screen.findByRole("heading", {
-        level: 1,
-        name: "Radio Allowlist (2)",
-      }),
-    ).toBeInTheDocument();
-    expect(document.title).toBe("Radio Allowlist · Ella MOCN");
-    expect(
-      screen.getAllByRole("columnheader").map((h) => h.textContent),
-    ).toEqual([
-      "Global RAN Node ID",
-      "Type",
-      "Addresses",
-      "PLMNs",
-      "TACs",
-      "Actions",
-    ]);
+      allowlist()
+        .getAllByRole("columnheader")
+        .map((h) => h.textContent),
+    ).toEqual(["Radio", "Type", "Addresses", "PLMNs", "TACs", "Actions"]);
     expect(rows().map((row) => row.slice(0, 5))).toEqual([
-      [
-        "001-01 · Macro (20 bits) · 411",
-        "eNB (4G)",
-        "10.0.1.0/24, 10.0.2.7",
-        "001-01",
-        "000001, 000002",
-      ],
-      [
-        "001-01 · 412 (24 bits)",
-        "gNB (5G)",
-        "Any",
-        "001-01, 315-010",
-        "010203",
-      ],
+      ["Any radio", "Any", "Any", "Any", "Any"],
+      [ENB_ID, "eNB (4G)", "10.0.1.0/24, 10.0.2.7", "001-01", "000001, 000002"],
+      [GNB_ID, "gNB (5G)", "Any", "001-01, 315-010", "010203"],
     ]);
-    expect(await screen.findByText("Admission: Open")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add radio" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Change" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Add entry" })).toBeEnabled();
   });
 
-  it("shows a Read Only user the allowlist without write controls", async () => {
-    serve({ mode: "allowlist" });
+  it("shows a Read Only user the entries without write controls", async () => {
+    serve();
 
-    renderAt("/radio-allowlist", readOnlyAuth);
+    renderAt("/radios", readOnlyAuth);
 
-    expect(await screen.findByText("Admission: Allowlist")).toBeInTheDocument();
-    expect(rows()).toHaveLength(2);
+    await waitFor(() => expect(rows()).toHaveLength(3));
     expect(
-      screen.getAllByRole("columnheader").map((h) => h.textContent),
+      allowlist()
+        .getAllByRole("columnheader")
+        .map((h) => h.textContent),
     ).not.toContain("Actions");
     expect(
-      screen.queryByRole("button", { name: "Add radio" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Change" }),
+      screen.queryByRole("button", { name: "Add entry" }),
     ).not.toBeInTheDocument();
   });
 
-  it("lets a Network Manager edit the allowlist but not the admission mode", async () => {
+  it("lets a Network Manager add entries", async () => {
     serve();
 
-    renderAt("/radio-allowlist", networkManagerAuth);
+    renderAt("/radios", networkManagerAuth);
 
-    expect(await screen.findByText("Admission: Open")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add radio" })).toBeEnabled();
     expect(
-      screen.queryByRole("button", { name: "Change" }),
-    ).not.toBeInTheDocument();
+      await screen.findByRole("button", { name: "Add entry" }),
+    ).toBeEnabled();
   });
 
-  it("adds an eNB", async () => {
+  it("adds an eNB entry", async () => {
     const requests = serve({ entries: [] });
 
-    renderAt("/radio-allowlist");
-    fireEvent.click(await screen.findByRole("button", { name: "Add radio" }));
+    renderAt("/radios");
+    await openAdd();
 
-    expect(
-      await screen.findByRole("dialog", { name: "Add Radio to Allowlist" }),
-    ).toBeInTheDocument();
     const add = dialog().getByRole("button", { name: "Add" });
     expect(add).toBeDisabled();
     expect(
-      dialog().getByText(/Leave empty to let any host use this identity/),
+      dialog().getByText(/Leave empty to allow any address/),
     ).toBeInTheDocument();
 
     fill("MCC", "001");
@@ -363,6 +348,7 @@ describe("Radio Allowlist", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Add PLMN 001-01" }),
     );
+    fireEvent.click(dialog().getByRole("button", { name: "Add TAC" }));
     fill("TAC 1", "100000");
     fireEvent.blur(dialog().getByRole("textbox", { name: "TAC 1" }));
     expect(dialog().getByText("At most 00ffff for an eNB")).toBeInTheDocument();
@@ -373,7 +359,7 @@ describe("Radio Allowlist", () => {
     fireEvent.click(add);
 
     expect(
-      await screen.findByText("Radio added to the allowlist."),
+      await screen.findByText("Allowlist entry added."),
     ).toBeInTheDocument();
     await closed();
     expect(requests).toEqual([
@@ -394,21 +380,17 @@ describe("Radio Allowlist", () => {
     ]);
   });
 
-  it("adds a gNB", async () => {
+  it("adds a gNB entry that allows any PLMN and TAC", async () => {
     const requests = serve({ entries: [] });
 
-    renderAt("/radio-allowlist");
-    fireEvent.click(await screen.findByRole("button", { name: "Add radio" }));
-    await screen.findByRole("dialog", { name: "Add Radio to Allowlist" });
+    renderAt("/radios");
+    await openAdd();
 
     fireEvent.click(dialog().getByRole("radio", { name: "gNB (5G)" }));
     fill("MCC", "001");
     fill("MNC", "01");
     fill("gNB ID", "412");
     fill("gNB ID length", "24");
-    fill("MCC", "315", 1);
-    fill("MNC", "010", 1);
-    fill("TAC 1", "010203");
     fireEvent.click(dialog().getByRole("button", { name: "Add" }));
 
     await closed();
@@ -419,32 +401,66 @@ describe("Radio Allowlist", () => {
         bit_length: 24,
       },
       addresses: [],
-      plmns: [{ mcc: "315", mnc: "010" }],
-      tacs: ["010203"],
+      plmns: [],
+      tacs: [],
     });
+  });
+
+  it("adds the Any radio entry", async () => {
+    const requests = serve({ entries: [] });
+
+    renderAt("/radios");
+    await openAdd();
+
+    fireEvent.click(dialog().getByRole("radio", { name: "Any radio" }));
+    expect(
+      dialog().queryByRole("textbox", { name: "MCC" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(dialog().getByRole("button", { name: "Add" }));
+
+    await closed();
+    expect(requests[0].body).toEqual({
+      any_radio: true,
+      addresses: [],
+      plmns: [],
+      tacs: [],
+    });
+  });
+
+  it("checks addresses like the server", async () => {
+    serve({ entries: [] });
+
+    renderAt("/radios");
+    await openAdd();
+    fireEvent.click(dialog().getByRole("button", { name: "Add address" }));
+    fireEvent.click(dialog().getByRole("button", { name: "Add address" }));
+    fill("Address 1", "10.0.1.5/24");
+    fireEvent.blur(dialog().getByRole("textbox", { name: "Address 1" }));
+    expect(
+      dialog().getByText("Host bits set in the prefix"),
+    ).toBeInTheDocument();
+
+    fill("Address 1", "10.0.1.0/24");
+    fill("Address 2", "10.0.1.7");
+    fireEvent.blur(dialog().getByRole("textbox", { name: "Address 2" }));
+    expect(dialog().getByText("Overlaps 10.0.1.0/24")).toBeInTheDocument();
   });
 
   it("shows the server's error in the dialog", async () => {
     serve({
       entries: [],
       answer: () =>
-        json(409, { error: "the Global eNB ID is already on the allowlist" }),
+        json(409, { error: "Radio any is already on the allowlist" }),
     });
 
-    renderAt("/radio-allowlist");
-    fireEvent.click(await screen.findByRole("button", { name: "Add radio" }));
-    await screen.findByRole("dialog", { name: "Add Radio to Allowlist" });
-    fill("MCC", "001");
-    fill("MNC", "01");
-    fill("eNB ID", "411");
-    fill("MCC", "001", 1);
-    fill("MNC", "01", 1);
-    fill("TAC 1", "000001");
+    renderAt("/radios");
+    await openAdd();
+    fireEvent.click(dialog().getByRole("radio", { name: "Any radio" }));
     fireEvent.click(dialog().getByRole("button", { name: "Add" }));
 
     expect(
       await dialog().findByText(
-        "Could not add the radio: the Global eNB ID is already on the allowlist",
+        "Could not add the allowlist entry: Radio any is already on the allowlist",
       ),
     ).toBeInTheDocument();
   });
@@ -452,26 +468,22 @@ describe("Radio Allowlist", () => {
   it("edits an entry without changing its identity", async () => {
     const requests = serve();
 
-    renderAt("/radio-allowlist");
+    renderAt("/radios");
     fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Edit 001-01 · Macro (20 bits) · 411",
-      }),
+      await screen.findByRole("button", { name: `Edit ${ENB_ID}` }),
     );
 
     expect(
       await screen.findByRole("dialog", { name: "Edit Allowlist Entry" }),
     ).toBeInTheDocument();
-    expect(valueOf("Global eNB ID")).toBe("001-01 · Macro (20 bits) · 411");
+    expect(valueOf("Global eNB ID")).toBe(ENB_ID);
     expect(
       dialog().getByRole("textbox", { name: "Global eNB ID" }),
     ).toHaveAttribute("readonly");
-    expect(
-      dialog().queryByRole("textbox", { name: "eNB ID" }),
-    ).not.toBeInTheDocument();
-    expect(valueOf("Address 1")).toBe("10.0.1.0/24");
-    expect(valueOf("Address 2")).toBe("10.0.2.7");
     const save = dialog().getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+
+    fill("Address 2", "10.0.2.7/32");
     expect(save).toBeDisabled();
 
     fireEvent.click(dialog().getByRole("button", { name: "Remove address 2" }));
@@ -494,28 +506,23 @@ describe("Radio Allowlist", () => {
         },
       },
     ]);
-    await waitFor(() => expect(rows()[0][2]).toBe("Any"));
   });
 
   it("removes an entry", async () => {
     const requests = serve();
 
-    renderAt("/radio-allowlist");
+    renderAt("/radios");
     fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Remove 001-01 · 412 (24 bits)",
-      }),
+      await screen.findByRole("button", { name: `Remove ${GNB_ID}` }),
     );
 
     expect(
-      await dialog().findByText(
-        "Remove 001-01 · 412 (24 bits) from the allowlist?",
-      ),
+      await dialog().findByText(`Remove ${GNB_ID} from the allowlist?`),
     ).toBeInTheDocument();
     fireEvent.click(dialog().getByRole("button", { name: "Remove" }));
 
     expect(
-      await screen.findByText("Radio removed from the allowlist."),
+      await screen.findByText("Allowlist entry removed."),
     ).toBeInTheDocument();
     await closed();
     expect(requests).toEqual([
@@ -524,147 +531,72 @@ describe("Radio Allowlist", () => {
         path: "/api/v1/radio-allowlist/gNB:001-01:00019c@24",
       },
     ]);
-    await waitFor(() => expect(rows()).toHaveLength(1));
+    await waitFor(() => expect(rows()).toHaveLength(2));
   });
 
-  it("warns that removing a connected radio disconnects it", async () => {
-    serve({ mode: "allowlist", radios: [LISTED] });
-
-    renderAt("/radio-allowlist");
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Remove 001-01 · Macro (20 bits) · 411",
-      }),
-    );
-
-    expect(
-      await dialog().findByText(
-        "Remove 001-01 · Macro (20 bits) · 411 from the allowlist? enb411 is connected and will be disconnected, with its 3 UE connections.",
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it("does not warn about disconnection when admission is open", async () => {
-    serve({ mode: "open", radios: [LISTED] });
-
-    renderAt("/radio-allowlist");
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Remove 001-01 · Macro (20 bits) · 411",
-      }),
-    );
-
-    expect(
-      await dialog().findByText(
-        "Remove 001-01 · Macro (20 bits) · 411 from the allowlist?",
-      ),
-    ).toBeInTheDocument();
-  });
-});
-
-describe("Admission mode", () => {
-  it("lists the radios that switching to Allowlist disconnects", async () => {
-    const requests = serve({ radios: [LISTED, UNLISTED, REFUSED] });
+  it("warns that removing the only entry of a connected radio disconnects it", async () => {
+    serve({ entries: [ENB_ENTRY], radios: [LISTED] });
 
     renderAt("/radios");
-    expect(await screen.findByText("Admission: Open")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Change" }));
-
-    await screen.findByRole("dialog", { name: "Change Admission Mode" });
-    const save = dialog().getByRole("button", { name: "Save" });
-    expect(save).toBeDisabled();
-    fireEvent.click(dialog().getByRole("radio", { name: /^Allowlist/ }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: `Remove ${ENB_ID}` }),
+    );
 
     expect(
       await dialog().findByText(
-        /These connected radios are not allowed and will be disconnected/,
+        `Remove ${ENB_ID} from the allowlist? enb411 is connected and will be disconnected, with its 3 UE connections.`,
       ),
     ).toBeInTheDocument();
-    expect(
-      dialog()
-        .getAllByRole("listitem")
-        .map((item) => item.textContent),
-    ).toEqual(["srsenb01: 2 UE connections"]);
-    fireEvent.click(save);
+  });
+
+  it("says a connected radio depends on the Any radio entry after removal", async () => {
+    serve({ radios: [LISTED] });
+
+    renderAt("/radios");
+    fireEvent.click(
+      await screen.findByRole("button", { name: `Remove ${ENB_ID}` }),
+    );
 
     expect(
-      await screen.findByText("Admission mode updated successfully."),
+      await dialog().findByText(
+        `Remove ${ENB_ID} from the allowlist? enb411 is connected and stays connected only if the Any radio entry matches it.`,
+      ),
     ).toBeInTheDocument();
-    await closed();
-    expect(requests).toEqual([
-      {
-        method: "PUT",
-        path: "/api/v1/radio-admission",
-        body: { mode: "allowlist" },
-      },
-    ]);
-    expect(await screen.findByText("Admission: Allowlist")).toBeInTheDocument();
   });
 
-  it("hides the Change control from a Network Manager", async () => {
-    serve();
-
-    renderAt("/radios", networkManagerAuth);
-
-    expect(await screen.findByText("Admission: Open")).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Change" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("says when connected radios are not on the allowlist in open mode", async () => {
+  it("lists the radios that removing the Any radio entry disconnects", async () => {
     serve({ radios: [LISTED, UNLISTED, REFUSED] });
 
-    renderAt("/radios", readOnlyAuth);
-
-    const banner = await screen.findByText(/^Admission is open\./);
-    expect(banner).toHaveTextContent(
-      "Admission is open. 1 connected radio is not on the radio allowlist.",
-    );
-    expect(
-      within(banner).getByRole("link", { name: "radio allowlist" }),
-    ).toHaveAttribute("href", "/radio-allowlist");
-    const grid = within(screen.getByRole("grid", { name: "Radios" }));
-    expect(
-      grid
-        .getAllByRole("row")
-        .slice(1)
-        .map((row) => within(row).getAllByRole("gridcell").at(-1)?.textContent),
-    ).toEqual(["Allowed", "Not listed", "Not listed"]);
-  });
-
-  it("shows no banner in allowlist mode", async () => {
-    serve({ mode: "allowlist", radios: [UNLISTED] });
-
     renderAt("/radios");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Remove Any radio" }),
+    );
 
-    expect(await screen.findByText("Admission: Allowlist")).toBeInTheDocument();
-    expect(screen.queryByText(/^Admission is open/)).not.toBeInTheDocument();
+    expect(
+      await dialog().findByText(
+        "Remove Any radio from the allowlist? These connected radios are only allowed by this entry and will be disconnected: srsenb01 (2 UE connections).",
+      ),
+    ).toBeInTheDocument();
   });
 });
 
-describe("Allow this radio", () => {
+describe("Add to allowlist", () => {
   it("adds a refused radio with its identity, PLMNs, TACs and addresses", async () => {
     const requests = serve({ radios: [REFUSED] });
 
     renderAt("/radios");
     fireEvent.click(await screen.findByRole("button", { name: "gnb-west" }));
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Allow this radio" }),
-    );
+    fireEvent.click(await enabled("Add to allowlist"));
 
-    await screen.findByRole("dialog", { name: "Add Radio to Allowlist" });
+    await screen.findByRole("dialog", { name: "Add Allowlist Entry" });
     expect(valueOf("Global gNB ID")).toBe("001-03 · 2 (22 bits)");
-    expect(
-      dialog().getByRole("textbox", { name: "Global gNB ID" }),
-    ).toHaveAttribute("readonly");
     expect(valueOf("Address 1")).toBe("10.0.0.10");
     expect(valueOf("MCC")).toBe("001");
     expect(valueOf("MNC")).toBe("03");
     expect(valueOf("TAC 1")).toBe("000001");
     fireEvent.click(dialog().getByRole("button", { name: "Add" }));
 
-    await screen.findByText("Radio added to the allowlist.");
+    await screen.findByText("Allowlist entry added.");
     expect(requests).toEqual([
       {
         method: "POST",
@@ -683,15 +615,13 @@ describe("Allow this radio", () => {
     ]);
   });
 
-  it("offers to allow a connected radio that is not listed", async () => {
+  it("offers to add a radio the Any radio entry allows", async () => {
     serve({ radios: [UNLISTED] });
 
     renderAt("/radios/eNB%3A001-01%3AMacroeNB-00001");
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Allow this radio" }),
-    );
+    fireEvent.click(await enabled("Add to allowlist"));
 
-    await screen.findByRole("dialog", { name: "Add Radio to Allowlist" });
+    await screen.findByRole("dialog", { name: "Add Allowlist Entry" });
     expect(valueOf("Global eNB ID")).toBe("001-01 · Macro (20 bits) · 1");
     expect(
       dialog()
@@ -706,15 +636,10 @@ describe("Allow this radio", () => {
     renderAt("/radios/eNB%3A001-01%3AMacroeNB-0019b");
     expect(
       await screen.findByText(
-        /^Refused: Unknown PLMN: the PLMN 001-02 is not on the radio allowlist/,
+        /^Refused: Unspecified: PLMN 001-02 is not allowed/,
       ),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Allow this radio" }),
-    ).not.toBeInTheDocument();
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Edit allowlist entry" }),
-    );
+    fireEvent.click(await enabled("Edit allowlist entry"));
 
     await screen.findByRole("dialog", { name: "Edit Allowlist Entry" });
     fireEvent.click(dialog().getByRole("button", { name: "Save" }));
@@ -736,6 +661,26 @@ describe("Allow this radio", () => {
     ]);
   });
 
+  it("keeps any PLMN and TAC when the entry allows any", async () => {
+    const requests = serve({
+      entries: [ANY_ENTRY, { ...ENB_ENTRY, plmns: [], tacs: [] }],
+      radios: [{ ...MISMATCHED, admission: "address_not_allowed" }],
+    });
+
+    renderAt("/radios/eNB%3A001-01%3AMacroeNB-0019b");
+    fireEvent.click(await enabled("Edit allowlist entry"));
+
+    await screen.findByRole("dialog", { name: "Edit Allowlist Entry" });
+    fireEvent.click(dialog().getByRole("button", { name: "Save" }));
+
+    await screen.findByText("Allowlist entry updated successfully.");
+    expect(requests[0].body).toEqual({
+      addresses: ["10.0.1.0/24", "10.0.2.7", "10.0.3.1"],
+      plmns: [],
+      tacs: [],
+    });
+  });
+
   it("is not offered to a Read Only user", async () => {
     serve({ radios: [UNLISTED] });
 
@@ -745,7 +690,7 @@ describe("Allow this radio", () => {
       await screen.findByRole("heading", { level: 2, name: "Overview" }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Allow this radio" }),
+      screen.queryByRole("button", { name: "Add to allowlist" }),
     ).not.toBeInTheDocument();
   });
 });

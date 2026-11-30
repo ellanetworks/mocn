@@ -30,7 +30,7 @@ func TestRadioAllowlist(t *testing.T) {
 	}
 
 	want := api.AllowedRadio{
-		Ref: allowedENBRef, Type: "eNB",
+		Ref: allowedENBRef, Type: "eNB", AnyRadio: false,
 		GlobalENBID: &api.GlobalENBID{PLMN: api.PLMN{MCC: "001", MNC: "01"}, Type: db.ENBIDHome, ID: 268435455},
 		Addresses:   []string{"10.0.1.0/24", "10.0.2.7", "2001:db8::/48"},
 		PLMNs:       []api.PLMN{{MCC: "001", MNC: "01"}}, TACs: []string{"00ffff", "000001"},
@@ -52,8 +52,8 @@ func TestRadioAllowlist(t *testing.T) {
 	}
 
 	code, result, _ = a.do(t, http.MethodGet, "/api/v1/radio-allowlist?per_page=1&page=2", "")
-	if list := decode[api.ListAllowedRadiosResponse](t, result); code != http.StatusOK || list.TotalCount != 2 ||
-		len(list.Items) != 1 || list.Items[0].Ref != "gNB:001-01:000001@22" || list.Items[0].Addresses == nil {
+	if list := decode[api.ListAllowedRadiosResponse](t, result); code != http.StatusOK || list.TotalCount != 3 ||
+		len(list.Items) != 1 || list.Items[0].Ref != "eNB:001-01:HomeeNB-fffffff" || list.Items[0].Addresses == nil {
 		t.Fatalf("list = %d %s", code, result)
 	}
 
@@ -109,15 +109,15 @@ func TestRadioAllowlistValidation(t *testing.T) {
 	)
 
 	for name, tc := range map[string]struct{ body, msg string }{
-		"no identity":     {`{` + plmns + `, ` + tacs + `}`, "set either global_enb_id or global_gnb_id"},
-		"two identities":  {`{` + enb + `, ` + gnb + `, ` + plmns + `, ` + tacs + `}`, "set either global_enb_id or global_gnb_id"},
+		"no identity":     {`{` + plmns + `, ` + tacs + `}`, "set exactly one of any_radio, global_enb_id and global_gnb_id"},
+		"two identities":  {`{` + enb + `, ` + gnb + `, ` + plmns + `, ` + tacs + `}`, "set exactly one of any_radio, global_enb_id and global_gnb_id"},
+		"any with an ID":  {`{"any_radio": true, ` + enb + `}`, "set exactly one of any_radio, global_enb_id and global_gnb_id"},
+		"mapped prefix":   {`{` + enb + `, "addresses": ["::ffff:0.0.0.0/90"]}`, `addresses: "::ffff:0.0.0.0/90" is not an IP address or prefix`},
 		"eNB type":        {`{"global_enb_id": {"plmn": {"mcc": "001", "mnc": "01"}, "enb_id_type": "pico", "enb_id": 1}, ` + plmns + `, ` + tacs + `}`, "global_enb_id.enb_id_type must be macro, home, short_macro or long_macro"},
 		"eNB ID":          {`{"global_enb_id": {"plmn": {"mcc": "001", "mnc": "01"}, "enb_id_type": "macro", "enb_id": 1048576}, ` + plmns + `, ` + tacs + `}`, "global_enb_id.enb_id must be between 0 and 1048575 for a macro eNB ID"},
 		"gNB bit length":  {`{"global_gnb_id": {"plmn": {"mcc": "001", "mnc": "01"}, "gnb_id": 1, "bit_length": 21}, ` + plmns + `, ` + tacs + `}`, "global_gnb_id.bit_length must be between 22 and 32"},
-		"no PLMN":         {`{` + enb + `, "plmns": [], ` + tacs + `}`, "plmns: at least one PLMN is required"},
 		"bad PLMN":        {`{` + enb + `, "plmns": [{"mcc": "01", "mnc": "01"}], ` + tacs + `}`, "plmns: mcc must be 3 digits"},
 		"twice PLMN":      {`{` + enb + `, "plmns": [{"mcc": "001", "mnc": "01"}, {"mcc": "001", "mnc": "01"}], ` + tacs + `}`, "plmns: PLMN 001-01 is listed twice"},
-		"no TAC":          {`{` + enb + `, ` + plmns + `}`, "tacs: at least one TAC is required"},
 		"short TAC":       {`{` + enb + `, ` + plmns + `, "tacs": ["0001"]}`, `tacs: "0001" must be 6 hexadecimal digits`},
 		"eNB TAC":         {`{` + enb + `, ` + plmns + `, "tacs": ["010000"]}`, "tacs: 010000 does not fit the 16-bit TAC of this radio"},
 		"twice TAC":       {`{` + gnb + `, ` + plmns + `, "tacs": ["000001", "000001"]}`, "tacs: TAC 000001 is listed twice"},
@@ -136,38 +136,36 @@ func TestRadioAllowlistValidation(t *testing.T) {
 	}
 }
 
-func TestRadioAdmission(t *testing.T) {
+func TestAnyRadioEntry(t *testing.T) {
 	t.Parallel()
 
 	a := newTestAPI(t)
 
-	code, result, _ := a.do(t, http.MethodGet, "/api/v1/radio-admission", "")
-	if got := decode[api.RadioAdmission](t, result); code != http.StatusOK || got.Mode != db.RadioAdmissionOpen {
-		t.Fatalf("default = %d %s", code, result)
+	code, result, _ := a.do(t, http.MethodGet, "/api/v1/radio-allowlist/any", "")
+	if got := decode[api.AllowedRadio](t, result); code != http.StatusOK || !got.AnyRadio || got.Type != "" ||
+		len(got.PLMNs) != 0 || len(got.TACs) != 0 || len(got.Addresses) != 0 {
+		t.Fatalf("default Any radio entry = %d %s", code, result)
+	}
+
+	code, result, msg := a.do(t, http.MethodPut, "/api/v1/radio-allowlist/any", `{"plmns": [{"mcc": "001", "mnc": "01"}]}`)
+	if got := decode[api.AllowedRadio](t, result); code != http.StatusOK || !got.AnyRadio || len(got.PLMNs) != 1 {
+		t.Fatalf("narrow Any radio = %d %q %s", code, msg, result)
+	}
+
+	if code, _, msg := a.do(t, http.MethodPost, "/api/v1/radio-allowlist", `{"any_radio": true}`); code != http.StatusConflict ||
+		msg != "Radio any is already on the allowlist" {
+		t.Fatalf("second Any radio = %d %q", code, msg)
 	}
 
 	a.createUser(t, "nm@example.com", db.RoleNetworkManager)
 	networkManager, _ := a.login(t, "nm@example.com", testPassword)
 
-	if code, _, _ := a.doAs(t, networkManager, http.MethodPut, "/api/v1/radio-admission", `{"mode": "allowlist"}`); code != http.StatusForbidden {
-		t.Fatalf("network manager = %d, want 403", code)
+	if code, _, _ := a.doAs(t, networkManager, http.MethodDelete, "/api/v1/radio-allowlist/any", ""); code != http.StatusOK {
+		t.Fatalf("delete Any radio as network manager = %d", code)
 	}
 
-	if code, _, _ := a.doAs(t, networkManager, http.MethodPost, "/api/v1/radio-allowlist", allowedENB); code != http.StatusCreated {
-		t.Fatalf("network manager adds a radio = %d, want 201", code)
-	}
-
-	if code, _, msg := a.do(t, http.MethodPut, "/api/v1/radio-admission", `{"mode": "closed"}`); code != http.StatusBadRequest ||
-		msg != "mode must be open or allowlist" {
-		t.Fatalf("invalid mode = %d %q", code, msg)
-	}
-
-	code, result, _ = a.do(t, http.MethodPut, "/api/v1/radio-admission", `{"mode": "allowlist"}`)
-	if got := decode[api.RadioAdmission](t, result); code != http.StatusOK || got.Mode != db.RadioAdmissionAllowlist {
-		t.Fatalf("set = %d %s", code, result)
-	}
-
-	if !strings.Contains(a.logs.String(), "Radio admission changed from open to allowlist") {
-		t.Error("no update_radio_admission audit event")
+	code, result, _ = a.do(t, http.MethodPost, "/api/v1/radio-allowlist", `{"any_radio": true}`)
+	if got := decode[api.AllowedRadio](t, result); code != http.StatusCreated || got.Ref != "any" || !got.AnyRadio {
+		t.Fatalf("recreate Any radio = %d %s", code, result)
 	}
 }

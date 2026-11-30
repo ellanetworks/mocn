@@ -33,17 +33,25 @@ func TestStalledMMEDoesNotBlockAnotherOperatorOnASharedRadio(t *testing.T) {
 
 	x.enbAB.Send(t, initialUEIn(t, 1, "002002", 1))
 
+	sent := time.Now()
 	deadline := time.After(20 * time.Second)
 
-	for {
+	for reached := false; !reached; {
 		select {
 		case f := <-x.mmeB.Msgs:
-			if m, ok := f.PDU.(*s1ap.InitiatingMessage); ok && m.ProcedureCode == s1ap.ProcInitialUEMessage {
-				return
-			}
+			m, ok := f.PDU.(*s1ap.InitiatingMessage)
+			reached = ok && m.ProcedureCode == s1ap.ProcInitialUEMessage
 		case <-deadline:
 			t.Fatal("operator B's INITIAL UE MESSAGE never reached MME B while MME A was stalled")
 		}
+	}
+
+	if waited := time.Since(sent); waited > 4*time.Second {
+		t.Fatalf("operator B's INITIAL UE MESSAGE waited %s behind the stalled MME", waited)
+	}
+
+	if st, _ := x.h.gw.MMEStatus(1, []string{"127.0.0.130"}); st.State == s1.MMEUp {
+		t.Fatal("the stalled MME's association is still up")
 	}
 }
 

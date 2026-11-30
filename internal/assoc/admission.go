@@ -97,6 +97,10 @@ func (a allowlist) admit(setup Setup, addrs []string) (Admission, string) {
 
 func matches(r db.AllowedRadio, setup Setup, addrs []string, ref string) (Admission, string) {
 	if len(r.Addresses) > 0 {
+		if len(addrs) == 0 {
+			return AdmissionAddressNotAllowed, "no address of the radio is known for " + ref
+		}
+
 		for _, s := range addrs {
 			addr, err := netip.ParseAddr(s)
 			if err != nil || !slices.ContainsFunc(r.Addresses, func(p netip.Prefix) bool { return p.Contains(addr.Unmap()) }) {

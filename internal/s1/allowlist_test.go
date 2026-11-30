@@ -16,26 +16,26 @@ import (
 
 type allowlistSource struct {
 	mu   sync.Mutex
-	list db.RadioAllowlist
+	list []db.AllowedRadio
 }
 
-func (a *allowlistSource) get(context.Context) (db.RadioAllowlist, error) {
+func (a *allowlistSource) get(context.Context) ([]db.AllowedRadio, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
 	return a.list, nil
 }
 
-func (a *allowlistSource) set(list db.RadioAllowlist) {
+func (a *allowlistSource) set(list ...db.AllowedRadio) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
 	a.list = list
 }
 
-func allowedMacroENB(id uint32, tacs ...uint32) db.AllowedRadio {
+func allowedENB1(tacs ...uint32) db.AllowedRadio {
 	return db.AllowedRadio{
-		GlobalENBID: &db.GlobalENBID{PLMN: plmnA, Type: db.ENBIDMacro, ID: id}, PLMNs: []db.PLMN{plmnA}, TACs: tacs,
+		GlobalENBID: &db.GlobalENBID{PLMN: plmnA, Type: db.ENBIDMacro, ID: 1}, PLMNs: []db.PLMN{plmnA}, TACs: tacs,
 	}
 }
 
@@ -63,9 +63,7 @@ func TestRadioAllowlistAtS1Setup(t *testing.T) {
 
 	skipWithoutSCTP(t)
 
-	source := &allowlistSource{list: db.RadioAllowlist{
-		Admission: db.RadioAdmissionAllowlist, Radios: []db.AllowedRadio{allowedMacroENB(1, 1)},
-	}}
+	source := &allowlistSource{list: []db.AllowedRadio{allowedENB1(1)}}
 
 	mmeListener := listenMME(t, "127.0.0.134")
 	h := startGatewayWith(t, s1.Config{CorePort: mmeListener.Port(), Allowlist: source.get}, operatorA("127.0.0.134"))
@@ -110,7 +108,7 @@ func TestRadioAllowlistAtS1Setup(t *testing.T) {
 		t.Fatalf("radio after a refused update = %+v", n)
 	}
 
-	source.set(db.RadioAllowlist{Admission: db.RadioAdmissionAllowlist})
+	source.set()
 
 	if err := h.gw.Reconcile(t.Context()); err != nil {
 		t.Fatal(err)
@@ -124,10 +122,10 @@ func TestRadioAllowlistAddresses(t *testing.T) {
 
 	skipWithoutSCTP(t)
 
-	entry := allowedMacroENB(1, 1)
+	entry := allowedENB1(1)
 	entry.Addresses = []netip.Prefix{netip.MustParsePrefix("127.0.0.137/32")}
 
-	source := &allowlistSource{list: db.RadioAllowlist{Admission: db.RadioAdmissionAllowlist, Radios: []db.AllowedRadio{entry}}}
+	source := &allowlistSource{list: []db.AllowedRadio{entry}}
 
 	mmeListener := listenMME(t, "127.0.0.135")
 	h := startGatewayWith(t, s1.Config{CorePort: mmeListener.Port(), Allowlist: source.get}, operatorA("127.0.0.135"))
@@ -149,32 +147,32 @@ func TestRadioAllowlistAddresses(t *testing.T) {
 	}
 }
 
-func TestOpenAdmissionAcceptsAndReportsUnlistedRadios(t *testing.T) {
+func TestAnyRadioEntryAdmitsRadiosNoOtherEntryMatches(t *testing.T) {
 	t.Parallel()
 
 	skipWithoutSCTP(t)
 
-	source := &allowlistSource{list: db.RadioAllowlist{Admission: db.RadioAdmissionOpen}}
+	source := &allowlistSource{list: []db.AllowedRadio{{AnyRadio: true}, allowedENB1(2)}}
 
 	mmeListener := listenMME(t, "127.0.0.136")
 	h := startGatewayWith(t, s1.Config{CorePort: mmeListener.Port(), Allowlist: source.get}, operatorA("127.0.0.136"))
 	enb, _ := upAndRunning(t, h, mmeListener)
 
-	if n, _ := radioByName(h, "enb1"); n.State != s1.RANNodeUp || n.Admission != assoc.AdmissionNotListed {
-		t.Fatalf("unlisted radio in open mode = %+v", n)
+	if n, _ := radioByName(h, "enb1"); n.State != s1.RANNodeUp || n.Admission != assoc.AdmissionAnyRadio {
+		t.Fatalf("radio its own entry does not match = %+v", n)
 	}
 
-	source.set(db.RadioAllowlist{Admission: db.RadioAdmissionOpen, Radios: []db.AllowedRadio{allowedMacroENB(1, 1)}})
+	source.set(db.AllowedRadio{AnyRadio: true}, allowedENB1(1))
 
 	if err := h.gw.Reconcile(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 
 	if n, _ := radioByName(h, "enb1"); n.Admission != assoc.AdmissionAllowed {
-		t.Fatalf("radio after it was listed = %+v", n)
+		t.Fatalf("radio after its entry matches = %+v", n)
 	}
 
-	source.set(db.RadioAllowlist{Admission: db.RadioAdmissionAllowlist})
+	source.set(db.AllowedRadio{AnyRadio: true, TACs: []uint32{2}})
 
 	if err := h.gw.Reconcile(t.Context()); err != nil {
 		t.Fatal(err)

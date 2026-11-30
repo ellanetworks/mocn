@@ -40,6 +40,7 @@ import {
   type AllowlistEntryCreate,
 } from "@/queries/radio_allowlist";
 import { listAllRadios, radioLabel, type Radio } from "@/queries/radios";
+import { ApiError } from "@/queries/utils";
 import {
   addressRow,
   type AddressRow,
@@ -66,6 +67,9 @@ import {
   ANY_RADIO_LABEL,
   canonicalPrefix,
   connectedByAnyRadio,
+  hasHostBits,
+  MAX_ALLOWED_ADDRESSES,
+  overlaps,
   connectedRadio,
   formatEntryID,
   globalIDRef,
@@ -76,7 +80,7 @@ import {
 } from "@/utils/radioAllowlist";
 import { RADIO_TYPES } from "@/utils/radios";
 
-export const ADMISSION_REFRESH_MS = 5000;
+const ADMISSION_REFRESH_MS = 5000;
 
 const fieldsetSx = { border: 0, m: 0, p: 0, minWidth: 0 };
 
@@ -98,7 +102,7 @@ const ENTRY_TYPE_LABELS: Record<EntryType, string> = {
   any: ANY_RADIO_LABEL,
 };
 
-export const useAllRadios = (enabled = true) =>
+const useAllRadios = (enabled = true) =>
   useQuery({
     queryKey: ["radios", "all"],
     queryFn: listAllRadios,
@@ -106,11 +110,10 @@ export const useAllRadios = (enabled = true) =>
     enabled,
   });
 
-export const radioName = (radio: Radio) =>
+const radioName = (radio: Radio) =>
   radioLabel(radio, radio.ref ?? radio.tnl_addresses.join(", "));
 
-export const ueConnections = (n: number) =>
-  `${n} UE connection${n === 1 ? "" : "s"}`;
+const ueConnections = (n: number) => `${n} UE connection${n === 1 ? "" : "s"}`;
 
 interface ValueRow {
   key: number;
@@ -121,15 +124,27 @@ let nextKey = 0;
 
 const valueRow = (value = ""): ValueRow => ({ key: nextKey++, value });
 
+const sameAddress = (text: string) => {
+  const [address, length] = canonicalPrefix(text).split("/");
+  const full = address.includes(":") ? 128 : 32;
+  return length === undefined || Number(length) === full
+    ? address
+    : `${address}/${Number(length)}`;
+};
+
 const addressErrors = (rows: AddressRow[]) => {
-  const seen = new Set<string>();
-  return rows.map(({ address }) => {
+  const valid: string[] = [];
+  return rows.map(({ address }, i) => {
     const trimmed = address.trim();
     if (trimmed === "") return undefined;
     if (!isAddressOrPrefix(trimmed)) return "Not an IP address or prefix";
-    const canonical = canonicalPrefix(trimmed);
-    if (seen.has(canonical)) return "Duplicate address";
-    seen.add(canonical);
+    if (hasHostBits(trimmed)) return "Host bits set in the prefix";
+    if (i >= MAX_ALLOWED_ADDRESSES) {
+      return `At most ${MAX_ALLOWED_ADDRESSES} addresses`;
+    }
+    const other = valid.find((v) => overlaps(v, trimmed));
+    if (other !== undefined) return `Overlaps ${canonicalPrefix(other)}`;
+    valid.push(trimmed);
     return undefined;
   });
 };
@@ -479,7 +494,7 @@ function IdentityFields({
   );
 }
 
-export type AllowlistDraft = Omit<AllowlistEntry, "ref">;
+type AllowlistDraft = Omit<AllowlistEntry, "ref">;
 
 export function AllowlistEntryDialog({
   entry,
@@ -589,9 +604,9 @@ export function AllowlistEntryDialog({
   const unchanged =
     entry !== undefined &&
     initial === undefined &&
-    JSON.stringify(body) ===
+    JSON.stringify({ ...body, addresses: body.addresses.map(sameAddress) }) ===
       JSON.stringify({
-        addresses: entry.addresses,
+        addresses: entry.addresses.map(sameAddress),
         plmns: entry.plmns,
         tacs: entry.tacs,
       });
@@ -683,12 +698,8 @@ export function RemoveAllowlistEntryDialog({
   const queryClient = useQueryClient();
   const { showSnackbar } = useSnackbar();
   const radios = useAllRadios();
-  const anyRadio = useQuery({
-    queryKey: ["radio-allowlist", "entry", ANY_RADIO_REF],
-    queryFn: () => getAllowlistEntry(ANY_RADIO_REF),
-    enabled: !entry.any_radio,
-    retry: false,
-  });
+  const anyRadio = useAllowlistEntry(ANY_RADIO_REF, !entry.any_radio);
+  const loading = radios.isPending || (!entry.any_radio && anyRadio.isPending);
   const remove = useMutation({
     mutationFn: () => deleteAllowlistEntry(entry.ref),
     onSuccess: () => {
@@ -708,7 +719,12 @@ export function RemoveAllowlistEntryDialog({
   const id = formatEntryID(entry);
 
   let consequence = "";
-  if (entry.any_radio) {
+  if (loading) {
+    consequence = " Checking the connected radios…";
+  } else if (radios.isError || anyRadio.isError) {
+    consequence =
+      " Could not check which connected radios would be disconnected.";
+  } else if (entry.any_radio) {
     const affected = connectedByAnyRadio(radios.data ?? []);
     if (affected.length > 0) {
       consequence = ` These connected radios are only allowed by this entry and will be disconnected: ${affected
@@ -731,54 +747,70 @@ export function RemoveAllowlistEntryDialog({
       confirmLabel="Remove"
       pendingLabel="Removing…"
       pending={remove.isPending}
+      confirmDisabled={loading}
       onConfirm={() => remove.mutate()}
       onClose={onClose}
     />
   );
 }
 
-const MISMATCH = new Set([
-  "address_not_allowed",
-  "plmn_not_allowed",
-  "tac_not_allowed",
-]);
+const isNotFound = (error: unknown) =>
+  error instanceof ApiError && error.status === 404;
+
+const useAllowlistEntry = (ref: string | undefined, enabled = true) =>
+  useQuery({
+    queryKey: ["radio-allowlist", "entry", ref],
+    queryFn: async () => {
+      try {
+        return await getAllowlistEntry(ref!);
+      } catch (error) {
+        if (isNotFound(error)) return null;
+        throw error;
+      }
+    },
+    enabled: enabled && ref !== undefined,
+    retry: false,
+  });
 
 export function AllowRadioButton({ radio }: { radio: Radio }) {
   const auth = useAuth();
   const [open, setOpen] = useState(false);
   const ref = globalIDRef(radio);
-  const listed = radio.admission !== undefined && MISMATCH.has(radio.admission);
-  const entry = useQuery({
-    queryKey: ["radio-allowlist", "entry", ref],
-    queryFn: () => getAllowlistEntry(ref!),
-    enabled: open && listed && ref !== undefined,
-  });
+  const visible =
+    auth.can("radio:update") &&
+    ref !== undefined &&
+    radio.admission !== undefined &&
+    radio.admission !== "allowed";
+  const entry = useAllowlistEntry(ref, visible);
 
-  if (
-    !auth.can("radio:update") ||
-    ref === undefined ||
-    radio.admission === undefined ||
-    radio.admission === "allowed"
-  ) {
-    return null;
+  if (!visible) return null;
+
+  if (entry.isError) {
+    return (
+      <Typography variant="body2" color="error">
+        Could not check the allowlist: {errorMessage(entry.error)}
+      </Typography>
+    );
   }
-
-  const editing = listed && !entry.isError;
 
   return (
     <>
-      <Button variant="contained" color="success" onClick={() => setOpen(true)}>
-        {listed ? "Edit allowlist entry" : "Add to allowlist"}
+      <Button
+        variant="contained"
+        color="success"
+        disabled={entry.isPending}
+        onClick={() => setOpen(true)}
+      >
+        {entry.data ? "Edit allowlist entry" : "Add to allowlist"}
       </Button>
       {open &&
-        (editing ? (
-          entry.data && (
-            <AllowlistEntryDialog
-              entry={entry.data}
-              initial={mergeRadio(entry.data, radio)}
-              onClose={() => setOpen(false)}
-            />
-          )
+        entry.data !== undefined &&
+        (entry.data ? (
+          <AllowlistEntryDialog
+            entry={entry.data}
+            initial={mergeRadio(entry.data, radio)}
+            onClose={() => setOpen(false)}
+          />
         ) : (
           <AllowlistEntryDialog
             initial={radioEntry(radio)}

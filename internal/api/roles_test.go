@@ -41,8 +41,6 @@ func TestRoles(t *testing.T) {
 		"GET /api/v1/radio-allowlist/x":                all,
 		"PUT /api/v1/radio-allowlist/x":                admin | networkManager,
 		"DELETE /api/v1/radio-allowlist/x":             admin | networkManager,
-		"GET /api/v1/radio-admission":                  all,
-		"PUT /api/v1/radio-admission":                  admin,
 		"GET /api/v1/users":                            admin,
 		"POST /api/v1/users":                           admin,
 		"GET /api/v1/users/{email}":                    admin,

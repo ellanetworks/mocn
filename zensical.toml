@@ -20,7 +20,6 @@ nav = [
     "how_to/index.md",
     { "Install" = "how_to/install.md" },
     { "Connect a Radio" = "how_to/connect_a_radio.md" },
-    { "Allow Only Known Radios" = "how_to/allow_only_known_radios.md" },
     { "Connect an Operator" = "how_to/connect_an_operator.md" },
     { "Connect an Operator over IPsec" = "how_to/connect_an_operator_over_ipsec.md" },
     { "Enable User-Plane Aggregation" = "how_to/enable_user_plane_aggregation.md" },

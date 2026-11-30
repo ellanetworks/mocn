@@ -30,7 +30,7 @@ import { formatPLMN } from "@/utils/operators";
 import { formatEntryID } from "@/utils/radioAllowlist";
 import { RADIO_TYPE_HELP, RADIO_TYPES } from "@/utils/radios";
 
-export const ALLOWLIST_REFRESH_MS = 5000;
+const ALLOWLIST_REFRESH_MS = 5000;
 
 const gridSx = {
   ...GRID_SX,

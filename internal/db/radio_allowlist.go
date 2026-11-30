@@ -287,7 +287,7 @@ func (d *DB) readAllowlist(ctx context.Context, where string, args ...any) ([]Al
 		return nil, err
 	}
 
-	if err := each(ctx, tx, `SELECT radio_id, tac FROM radio_allowlist_tacs ORDER BY tac`, func(s scanner) error {
+	if err := each(ctx, tx, `SELECT radio_id, tac FROM radio_allowlist_tacs ORDER BY id`, func(s scanner) error {
 		var (
 			id  int64
 			tac uint32

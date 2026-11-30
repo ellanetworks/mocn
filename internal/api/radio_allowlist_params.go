@@ -175,6 +175,10 @@ func prefixOf(s string) (netip.Prefix, error) {
 		}
 
 		if p.Addr().Is4In6() {
+			if p.Bits() < 96 {
+				return netip.Prefix{}, errors.New("invalid prefix")
+			}
+
 			return netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-96), nil
 		}
 

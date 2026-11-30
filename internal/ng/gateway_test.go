@@ -203,11 +203,12 @@ ellamocn_core_associations{interface="ng",operator="A",state="connected"} 0
 ellamocn_core_associations{interface="ng",operator="A",state="disconnected"} 0
 ellamocn_core_associations{interface="ng",operator="A",state="setup_failed"} 0
 ellamocn_core_associations{interface="ng",operator="A",state="up"} 1
-# HELP ellamocn_radio_admission Radio associations with an S1 or NG Setup, by interface (s1, ng) and the result of the radio allowlist check on their last setup, in either admission mode (allowed, not_listed, address_not_allowed, plmn_not_allowed, tac_not_allowed).
+# HELP ellamocn_radio_admission Radio associations with an S1 or NG Setup, by interface (s1, ng) and the radio allowlist entry their last setup matched (allowed: the radio's own entry; any_radio: the Any radio entry) or why none matched (not_listed, address_not_allowed, plmn_not_allowed, tac_not_allowed).
 # TYPE ellamocn_radio_admission gauge
 ellamocn_radio_admission{admission="address_not_allowed",interface="ng"} 0
 ellamocn_radio_admission{admission="allowed",interface="ng"} 0
-ellamocn_radio_admission{admission="not_listed",interface="ng"} 1
+ellamocn_radio_admission{admission="any_radio",interface="ng"} 0
+ellamocn_radio_admission{admission="not_listed",interface="ng"} 0
 ellamocn_radio_admission{admission="plmn_not_allowed",interface="ng"} 0
 ellamocn_radio_admission{admission="tac_not_allowed",interface="ng"} 0
 # HELP ellamocn_radio_associations Radio (eNodeB, gNodeB) associations, by interface (s1, ng) and state (connected: SCTP association up, no successful S1 or NG Setup; up: S1 or NG Setup succeeded; setup_failed: SCTP association up, Ella MOCN rejected the last S1 or NG Setup).
@@ -233,7 +234,7 @@ ellamocn_setup_attempts_total{interface="ng",result="unknown_plmn",side="radio"}
 ellamocn_ue_connections{interface="ng",operator="A"} 0
 `
 	if err := testutil.GatherAndCompare(registry, strings.NewReader(metrics), "ellamocn_core_associations",
-		"ellamocn_radio_associations", "ellamocn_setup_attempts_total", "ellamocn_ue_connections"); err != nil {
+		"ellamocn_radio_admission", "ellamocn_radio_associations", "ellamocn_setup_attempts_total", "ellamocn_ue_connections"); err != nil {
 		t.Fatal(err)
 	}
 

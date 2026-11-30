@@ -15,8 +15,8 @@ func TestRadioAllowlistAtNGSetup(t *testing.T) {
 
 	skipWithoutSCTP(t)
 
-	allowlist := func(context.Context) (db.RadioAllowlist, error) {
-		return db.RadioAllowlist{Admission: db.RadioAdmissionAllowlist}, nil
+	allowlist := func(context.Context) ([]db.AllowedRadio, error) {
+		return []db.AllowedRadio{{AnyRadio: true, PLMNs: []db.PLMN{{MCC: "999", MNC: "99"}}}}, nil
 	}
 
 	amfs := listenAMF(t, "127.0.1.131")
@@ -32,7 +32,7 @@ func TestRadioAllowlistAtNGSetup(t *testing.T) {
 	}
 
 	nodes := h.gw.RANNodes()
-	if len(nodes) != 1 || nodes[0].State != ng.RANNodeSetupFailed || nodes[0].Admission != assoc.AdmissionNotListed {
+	if len(nodes) != 1 || nodes[0].State != ng.RANNodeSetupFailed || nodes[0].Admission != assoc.AdmissionPLMNNotAllowed {
 		t.Fatalf("radio = %+v", nodes)
 	}
 }

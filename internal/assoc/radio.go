@@ -264,7 +264,7 @@ func (g *Gateway[S, R, I, C]) BeginSetup(ctx context.Context, n *Radio[S, R], se
 
 	g.mu.Lock()
 
-	n.UpdateFailure = nil
+	n.UpdateFailure, n.Admission = nil, ""
 
 	if err := g.admitLocked(n, setup); err != nil {
 		g.clearSetupLocked(n)
@@ -482,6 +482,10 @@ func (g *Gateway[S, R, I, C]) SetupRejected(ctx context.Context, n *Radio[S, R],
 	g.clearSetupLocked(n)
 	failure.At = g.cfg.Now()
 	n.Failure = &failure
+
+	if failure.Request == nil {
+		n.Admission = ""
+	}
 	g.mu.Unlock()
 
 	g.countSetup(metrics.SideRadio, result)

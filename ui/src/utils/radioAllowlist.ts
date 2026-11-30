@@ -57,7 +57,7 @@ export const formatEntryID = (
   return "";
 };
 
-export const isConnected = (radio: Radio) => radio.state !== "setup_failed";
+const isConnected = (radio: Radio) => radio.state !== "setup_failed";
 
 export const connectedByAnyRadio = (radios: Radio[]) =>
   radios.filter((r) => isConnected(r) && r.admission === "any_radio");
@@ -97,7 +97,64 @@ export const isAddressOrPrefix = (text: string) => {
   );
 };
 
-export const MAX_ENB_TAC = 0xffff;
+interface Network {
+  v6: boolean;
+  bits: bigint;
+  length: number;
+}
+
+const ipv6Bits = (address: string) => {
+  const [head, tail] = address.includes("::")
+    ? address.split("::")
+    : [address, undefined];
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups =
+    tail === undefined
+      ? left
+      : [...left, ...Array(8 - left.length - right.length).fill("0"), ...right];
+  return groups.reduce(
+    (acc, group) => (acc << 16n) | BigInt(parseInt(group || "0", 16)),
+    0n,
+  );
+};
+
+const network = (text: string): Network | undefined => {
+  if (!isAddressOrPrefix(text)) return undefined;
+  const [address, length] = canonicalPrefix(text).split("/");
+  const v6 = address.includes(":");
+  const bits = v6
+    ? ipv6Bits(address)
+    : address
+        .split(".")
+        .reduce((acc, octet) => (acc << 8n) | BigInt(Number(octet)), 0n);
+  const max = v6 ? 128 : 32;
+  return { v6, bits, length: length === undefined ? max : Number(length) };
+};
+
+const mask = (bits: bigint, length: number, max: number) =>
+  (bits >> BigInt(max - length)) << BigInt(max - length);
+
+const maxLength = (n: Network) => (n.v6 ? 128 : 32);
+
+export const hasHostBits = (text: string) => {
+  const n = network(text);
+  return n !== undefined && mask(n.bits, n.length, maxLength(n)) !== n.bits;
+};
+
+export const overlaps = (a: string, b: string) => {
+  const x = network(a);
+  const y = network(b);
+  if (!x || !y || x.v6 !== y.v6) return false;
+  const length = Math.min(x.length, y.length);
+  return (
+    mask(x.bits, length, maxLength(x)) === mask(y.bits, length, maxLength(y))
+  );
+};
+
+export const MAX_ALLOWED_ADDRESSES = 16;
+
+const MAX_ENB_TAC = 0xffff;
 
 export const tacError = (tac: string, type: RANNodeType) => {
   if (tac === "") return undefined;
@@ -139,11 +196,16 @@ export const mergeRadio = (
   addresses:
     entry.addresses.length === 0
       ? []
-      : union(
-          entry.addresses,
-          radio.tnl_addresses.map(canonicalAddress),
-          canonicalPrefix,
-        ),
-  plmns: unionPLMNs(entry.plmns, radioPLMNs(radio)),
-  tacs: union(entry.tacs, radioTACs(radio), (t) => t.toLowerCase()),
+      : [
+          ...entry.addresses,
+          ...radio.tnl_addresses
+            .map(canonicalAddress)
+            .filter((a) => !entry.addresses.some((e) => overlaps(e, a))),
+        ],
+  plmns:
+    entry.plmns.length === 0 ? [] : unionPLMNs(entry.plmns, radioPLMNs(radio)),
+  tacs:
+    entry.tacs.length === 0
+      ? []
+      : union(entry.tacs, radioTACs(radio), (t) => t.toLowerCase()),
 });

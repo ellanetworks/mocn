@@ -38,9 +38,6 @@ const serve = (role: RoleID | null = RoleID.Admin, logoutURL?: string) => {
         "/api/v1/metrics": () => new Response("", { status: 200 }),
         "/api/v1/operators": () => json(200, { result: { items: [] } }),
         "/api/v1/radios": () => json(200, { result: page([]) }),
-        "/api/v1/radio-allowlist": () => json(200, { result: page([]) }),
-        "/api/v1/radio-admission": () =>
-          json(200, { result: { mode: "open" } }),
       }),
     ),
   );
@@ -74,7 +71,6 @@ describe("App", () => {
     ).toEqual([
       ["Dashboard", "/dashboard"],
       ["Radios", "/radios"],
-      ["Radio Allowlist", "/radio-allowlist"],
       ["Operators", "/operators"],
       ["Users", "/users"],
       ["Single Sign-On", "/single-sign-on"],
@@ -175,7 +171,7 @@ describe("App", () => {
       within(screen.getByRole("navigation", { name: "Main" }))
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Dashboard", "Radios", "Radio Allowlist", "Operators"]);
+    ).toEqual(["Dashboard", "Radios", "Operators"]);
     expect(
       within(screen.getByRole("navigation", { name: "Main" })).queryByText(
         "System",
@@ -208,27 +204,6 @@ describe("App", () => {
       expect(screen.getByRole("link", { name: "Radios" })).toHaveAttribute(
         "aria-current",
         "page",
-      );
-    },
-  );
-
-  it.each([RoleID.Admin, RoleID.NetworkManager, RoleID.ReadOnly])(
-    "shows role %i the Radio Allowlist",
-    async (role) => {
-      serve(role);
-      renderAt("/radio-allowlist");
-
-      expect(
-        await screen.findByRole("heading", {
-          level: 1,
-          name: "Radio Allowlist (0)",
-        }),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole("link", { name: "Radio Allowlist" }),
-      ).toHaveAttribute("aria-current", "page");
-      expect(screen.getByRole("link", { name: "Radios" })).not.toHaveAttribute(
-        "aria-current",
       );
     },
   );

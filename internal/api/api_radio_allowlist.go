@@ -97,7 +97,7 @@ func updateAllowedRadio(a *auth) http.Handler {
 			return
 		}
 
-		radio, err := withAllowances(db.AllowedRadio{ID: old.ID, GlobalENBID: old.GlobalENBID, GlobalGNBID: old.GlobalGNBID},
+		radio, err := withAllowances(db.AllowedRadio{ID: old.ID, AnyRadio: old.AnyRadio, GlobalENBID: old.GlobalENBID, GlobalGNBID: old.GlobalGNBID},
 			params)
 		if err != nil {
 			writeError(r.Context(), w, http.StatusBadRequest, err.Error(), nil, cfg.Logger)

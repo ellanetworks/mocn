@@ -21,9 +21,9 @@ var (
 			"setup_failed: SCTP association up, Ella MOCN rejected the last S1 or NG Setup).",
 		[]string{"interface", "state"}, nil)
 	radioAdmissionDesc = prometheus.NewDesc("ellamocn_radio_admission",
-		"Radio associations with an S1 or NG Setup, by interface (s1, ng) and the result of the radio allowlist "+
-			"check on their last setup, in either admission mode (allowed, not_listed, address_not_allowed, "+
-			"plmn_not_allowed, tac_not_allowed).",
+		"Radio associations with an S1 or NG Setup, by interface (s1, ng) and the radio allowlist entry their last "+
+			"setup matched (allowed: the radio's own entry; any_radio: the Any radio entry) or why none matched "+
+			"(not_listed, address_not_allowed, plmn_not_allowed, tac_not_allowed).",
 		[]string{"interface", "admission"}, nil)
 	coreAssociationsDesc = prometheus.NewDesc("ellamocn_core_associations",
 		"Core (MME, AMF) associations of the configured MMEs and AMFs, by interface (s1, ng), operator and state "+
