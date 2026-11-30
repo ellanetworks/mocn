@@ -100,12 +100,14 @@ type AMFStatus struct {
 }
 
 type RANNode struct {
-	GlobalGNBID      *db.GlobalGNBID
-	Name             string
-	SupportedTAs     []TA
-	DefaultPagingDRX int
-	State            RANNodeState
-	ConnectedSince   time.Time
-	TNLAddresses     []string
-	SetupFailure     *SetupFailure
+	GlobalGNBID                *db.GlobalGNBID
+	Name                       string
+	SupportedTAs               []TA
+	DefaultPagingDRX           int
+	State                      RANNodeState
+	ConnectedSince             time.Time
+	TNLAddresses               []string
+	SetupFailure               *SetupFailure
+	Admission                  assoc.Admission
+	ConfigurationUpdateFailure *SetupFailure
 }

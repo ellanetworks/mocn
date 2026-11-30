@@ -20,6 +20,7 @@ import {
   type Radio,
 } from "@/queries/radios";
 import { GRID_SX } from "@/utils/layout";
+import AllowlistSection from "@/components/AllowlistSection";
 import {
   formatRadioID,
   RADIO_STATE_HELP,
@@ -190,6 +191,7 @@ export default function Radios() {
           onClose={() => setViewed(undefined)}
         />
       )}
+      <AllowlistSection />
     </Box>
   );
 }

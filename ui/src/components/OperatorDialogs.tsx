@@ -89,12 +89,16 @@ function NameField({
   );
 }
 
-function PLMNFields({
+export function PLMNFields({
   rows,
   onChange,
+  optional,
+  hint,
 }: {
   rows: PLMNRow[];
   onChange: (rows: PLMNRow[]) => void;
+  optional?: boolean;
+  hint?: string;
 }) {
   const { touch, shown } = useTouched();
   const errors = plmnErrors(rows);
@@ -103,9 +107,10 @@ function PLMNFields({
 
   return (
     <FormControl component="fieldset" sx={fieldsetSx}>
-      <FormLabel component="legend" sx={{ mb: 1 }}>
+      <FormLabel component="legend" sx={{ mb: hint ? 0 : 1 }}>
         PLMNs
       </FormLabel>
+      {hint && <FormHelperText sx={{ mx: 0, mb: 1 }}>{hint}</FormHelperText>}
       <Stack spacing={1.5}>
         {rows.map((row, index) => {
           const mccError = shown(
@@ -150,7 +155,7 @@ function PLMNFields({
               <IconButton
                 aria-label={`Remove PLMN ${index + 1}`}
                 onClick={() => onChange(rows.filter((_, i) => i !== index))}
-                disabled={rows.length === 1}
+                disabled={!optional && rows.length === 1}
                 sx={{ mt: 1 }}
               >
                 <DeleteIcon fontSize="small" />

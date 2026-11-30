@@ -14,6 +14,14 @@ import {
 
 export type RadioState = "connected" | "up" | "setup_failed";
 
+export type RadioAdmission =
+  | "allowed"
+  | "any_radio"
+  | "not_listed"
+  | "address_not_allowed"
+  | "plmn_not_allowed"
+  | "tac_not_allowed";
+
 export interface RadioSetupFailure {
   cause: string;
   reason: string;
@@ -40,6 +48,8 @@ export interface Radio {
   default_paging_drx?: number;
   state: RadioState;
   setup_failure?: RadioSetupFailure;
+  configuration_update_failure?: RadioSetupFailure;
+  admission?: RadioAdmission;
   connected_at: string;
   tnl_addresses: string[];
   ue_connections: number;
@@ -62,6 +72,18 @@ export const listRadios = ({ page = 1, perPage = 25 }: PageParams = {}) =>
   apiFetch<Page<Radio>>(
     withQuery("/api/v1/radios", { page, per_page: perPage }),
   );
+
+export const listAllRadios = async (): Promise<Radio[]> => {
+  const perPage = 100;
+  const items: Radio[] = [];
+  for (let page = 1; ; page++) {
+    const result = await listRadios({ page, perPage });
+    items.push(...result.items);
+    if (result.items.length < perPage || items.length >= result.total_count) {
+      return items;
+    }
+  }
+};
 
 export const radioPath = (ref: string) => `/radios/${encodeURIComponent(ref)}`;
 

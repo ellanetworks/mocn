@@ -191,6 +191,17 @@ func TestSlowPathTranslatesErrorIndication(t *testing.T) {
 	wantSample(t, h.p, "ellamocn_user_plane_error_indications_total",
 		map[string]string{"origin": "received", "result": "translated"}, 1)
 
+	spoofed := ei
+	spoofed.from = netip.AddrPortFrom(netip.MustParseAddr("10.2.0.66"), Port)
+	h.p.sp.handle(spoofed)
+
+	if len(h.out.udps) != 1 {
+		t.Fatal("Error Indication naming another sender as its GTP-U Peer Address translated")
+	}
+
+	wantSample(t, h.p, "ellamocn_user_plane_error_indications_total",
+		map[string]string{"origin": "received", "result": "wrong_sender"}, 1)
+
 	h.p.sp.handle(inbound{local: coreGW, from: netip.AddrPortFrom(sgw, Port), ifindex: 20, b: errorIndication(0x5555, sgw)})
 	h.p.sp.handle(inbound{local: coreGW, from: netip.AddrPortFrom(sgw, Port), ifindex: 20, b: signalling(msgErrorIndication, 0, []byte{ieTEIDDataI, 0, 0})})
 

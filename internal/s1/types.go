@@ -81,12 +81,14 @@ type MMEStatus struct {
 }
 
 type RANNode struct {
-	GlobalENBID      *db.GlobalENBID
-	Name             string
-	SupportedTAs     []TA
-	DefaultPagingDRX int
-	State            RANNodeState
-	ConnectedSince   time.Time
-	TNLAddresses     []string
-	SetupFailure     *SetupFailure
+	GlobalENBID                *db.GlobalENBID
+	Name                       string
+	SupportedTAs               []TA
+	DefaultPagingDRX           int
+	State                      RANNodeState
+	ConnectedSince             time.Time
+	TNLAddresses               []string
+	SetupFailure               *SetupFailure
+	Admission                  assoc.Admission
+	ConfigurationUpdateFailure *SetupFailure
 }

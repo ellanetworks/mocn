@@ -49,6 +49,8 @@ This path returns the radios, oldest association first.
 | `setup_failure.cause`              | string | Cause of the S1 SETUP FAILURE or NG SETUP FAILURE, for example `Unknown PLMN`. |
 | `setup_failure.reason`             | string | Why Ella MOCN rejected the setup, for example `no operator serves a broadcast PLMN`. |
 | `setup_failure.at`                 | string | When Ella MOCN rejected the setup. |
+| `admission`                        | string | [Radio allowlist](radio_allowlist.md) entry the last S1 or NG Setup matched: `allowed` (the radio's own entry) or `any_radio`. When none matched: `not_listed`, `address_not_allowed`, `plmn_not_allowed` or `tac_not_allowed`. Absent before the radio sends a setup. |
+| `configuration_update_failure`     | object | Last eNB Configuration Update or RAN Configuration Update that Ella MOCN rejected: `cause`, `reason` and `at`, as in `setup_failure`. Absent when none. |
 | `connected_at`                     | string | When the SCTP association was established. |
 | `tnl_addresses`                    | array  | Addresses of the radio. |
 | `ue_connections`                   | int    | UE-associated logical S1-connections or NG-connections from the radio. |

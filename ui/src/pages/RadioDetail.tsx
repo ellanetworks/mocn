@@ -2,6 +2,7 @@ import { Box, Link, Skeleton } from "@mui/material";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import { useQuery } from "@tanstack/react-query";
 import { Link as RouterLink, useParams } from "react-router-dom";
+import { AllowRadioButton } from "@/components/AllowlistDialogs";
 import OneLine from "@/components/OneLine";
 import PageHeader from "@/components/PageHeader";
 import QueryAlert from "@/components/QueryAlert";
@@ -111,6 +112,7 @@ export default function RadioDetail() {
         id="radio-title"
         title={radio.data ? radioTitle(radio.data) : ref}
         parent={{ label: "Radios", to: "/radios" }}
+        action={radio.data && <AllowRadioButton radio={radio.data} />}
       />
       <QueryAlert query={radio} subject="this radio" />
       {radio.data ? (

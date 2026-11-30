@@ -6,7 +6,7 @@ description: Step-by-step instructions to back up and restore Ella MOCN's databa
 
 This guide backs up Ella MOCN's database while Ella MOCN runs, and restores it.
 
-The backup holds user accounts and the single sign-on client secret. Store and transfer it encrypted.
+The backup holds secrets, store and transfer it encrypted.
 
 ## Prerequisites
 
@@ -22,7 +22,7 @@ The backup holds user accounts and the single sign-on client secret. Store and t
 === "Snap"
 
     ```shell
-    sudo sqlite3 /var/snap/ella-mocn/common/mocn.db ".backup mocn-backup.db"
+    sudo sh -c 'umask 077 && sqlite3 /var/snap/ella-mocn/common/mocn.db ".backup mocn-backup.db"'
     ```
 
 === "Source"
@@ -30,7 +30,7 @@ The backup holds user accounts and the single sign-on client secret. Store and t
     Back up the database at `db.path` in the [configuration file](../reference/config_file.md):
 
     ```shell
-    sqlite3 /var/lib/mocn/mocn.db ".backup mocn-backup.db"
+    (umask 077 && sqlite3 /var/lib/mocn/mocn.db ".backup mocn-backup.db")
     ```
 
 === "Docker"
@@ -38,7 +38,8 @@ The backup holds user accounts and the single sign-on client secret. Store and t
     In the directory of `docker-compose.yaml`, back up the database in the `ella-mocn-data` volume:
 
     ```shell
-    sudo sqlite3 "$(docker volume inspect -f '{{.Mountpoint}}' ella-mocn_ella-mocn-data)/mocn.db" ".backup mocn-backup.db"
+    D="$(docker volume inspect -f '{{.Mountpoint}}' ella-mocn_ella-mocn-data)"
+    sudo sh -c "umask 077 && sqlite3 '$D/mocn.db' '.backup mocn-backup.db'"
     ```
 
 ## Restore

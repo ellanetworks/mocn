@@ -166,6 +166,13 @@ func TestOperatorValidation(t *testing.T) {
 		"duplicate MME":      {`{"name": "A", ` + plmn + `, ` + enb + `, "mmes": [{"tnl_addresses": ["10.0.0.1", "::ffff:10.0.0.1"]}]}`, "mmes list 10.0.0.1 twice"},
 		"MME across nodes":   {`{"name": "A", ` + plmn + `, ` + enb + `, "mmes": [{"tnl_addresses": ["10.0.0.1"]}, {"tnl_addresses": ["10.0.0.2", "10.0.0.1"]}]}`, "mmes list 10.0.0.1 twice"},
 		"AMF CIDR":           {`{"name": "A", ` + plmn + `, ` + gnb + `, "amfs": [{"tnl_addresses": ["10.0.0.0/24"]}]}`, `amfs: tnl_addresses must be IPv4 or IPv6 addresses, not "10.0.0.0/24"`},
+		"unspecified MME":    {`{"name": "A", ` + plmn + `, ` + enb + `, "mmes": [{"tnl_addresses": ["0.0.0.0"]}]}`, "mmes: 0.0.0.0 cannot be a TNL address: it must be a unicast address that is not unspecified, link-local or broadcast"},
+		"multicast MME":      {`{"name": "A", ` + plmn + `, ` + enb + `, "mmes": [{"tnl_addresses": ["224.0.0.1"]}]}`, "mmes: 224.0.0.1 cannot be a TNL address: it must be a unicast address that is not unspecified, link-local or broadcast"},
+		"link-local MME":     {`{"name": "A", ` + plmn + `, ` + enb + `, "mmes": [{"tnl_addresses": ["169.254.169.254"]}]}`, "mmes: 169.254.169.254 cannot be a TNL address: it must be a unicast address that is not unspecified, link-local or broadcast"},
+		"broadcast MME":      {`{"name": "A", ` + plmn + `, ` + enb + `, "mmes": [{"tnl_addresses": ["255.255.255.255"]}]}`, "mmes: 255.255.255.255 cannot be a TNL address: it must be a unicast address that is not unspecified, link-local or broadcast"},
+		"unspecified AMF":    {`{"name": "A", ` + plmn + `, ` + gnb + `, "amfs": [{"tnl_addresses": ["::"]}]}`, "amfs: :: cannot be a TNL address: it must be a unicast address that is not unspecified, link-local or broadcast"},
+		"link-local AMF":     {`{"name": "A", ` + plmn + `, ` + gnb + `, "amfs": [{"tnl_addresses": ["fe80::1"]}]}`, "amfs: fe80::1 cannot be a TNL address: it must be a unicast address that is not unspecified, link-local or broadcast"},
+		"multicast AMF":      {`{"name": "A", ` + plmn + `, ` + gnb + `, "amfs": [{"tnl_addresses": ["ff02::1"]}]}`, "amfs: ff02::1 cannot be a TNL address: it must be a unicast address that is not unspecified, link-local or broadcast"},
 		"duplicate AMF":      {`{"name": "A", ` + plmn + `, ` + gnb + `, "amfs": [{"tnl_addresses": ["2001:db8::1"]}, {"tnl_addresses": ["2001:DB8::1"]}]}`, "amfs list 2001:db8::1 twice"},
 	} {
 		for _, method := range []string{http.MethodPost, http.MethodPut} {
@@ -220,6 +227,31 @@ func TestOperatorPermissions(t *testing.T) {
 	if code, _, msg := a.doAs(t, networkManager, http.MethodPut, "/api/v1/operators/A",
 		`{"name": "A", "plmns": [{"mcc": "001", "mnc": "03"}]}`); code != http.StatusOK {
 		t.Fatalf("update as network manager = %d %q", code, msg)
+	}
+
+	for _, tc := range []struct{ method, path, body string }{
+		{http.MethodPost, "/api/v1/operators", `{"name": "P", "pws_operator": true, "plmns": [{"mcc": "001", "mnc": "04"}]}`},
+		{http.MethodPut, "/api/v1/operators/A", `{"name": "A", "pws_operator": true, "plmns": [{"mcc": "001", "mnc": "03"}]}`},
+	} {
+		if code, _, msg := a.doAs(t, networkManager, tc.method, tc.path, tc.body); code != http.StatusForbidden ||
+			msg != "Only an Admin can choose the PWS operator" {
+			t.Errorf("%s %s with pws_operator as network manager = %d %q, want 403", tc.method, tc.path, code, msg)
+		}
+	}
+
+	if code, _, msg := a.do(t, http.MethodPut, "/api/v1/operators/A",
+		`{"name": "A", "pws_operator": true, "plmns": [{"mcc": "001", "mnc": "03"}]}`); code != http.StatusOK {
+		t.Fatalf("make PWS operator as admin = %d %q", code, msg)
+	}
+
+	if code, _, msg := a.doAs(t, networkManager, http.MethodPut, "/api/v1/operators/A",
+		`{"name": "A", "pws_operator": true, "plmns": [{"mcc": "001", "mnc": "01"}]}`); code != http.StatusOK {
+		t.Fatalf("update PWS operator without changing pws_operator as network manager = %d %q", code, msg)
+	}
+
+	if code, _, msg := a.doAs(t, networkManager, http.MethodPut, "/api/v1/operators/A",
+		`{"name": "A", "plmns": [{"mcc": "001", "mnc": "01"}]}`); code != http.StatusForbidden {
+		t.Errorf("clear pws_operator as network manager = %d %q, want 403", code, msg)
 	}
 
 	if code, _, msg := a.doAs(t, networkManager, http.MethodDelete, "/api/v1/operators/A", ""); code != http.StatusOK {

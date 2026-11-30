@@ -269,7 +269,7 @@ ellamocn_initial_ue_messages_total{interface="s1",result="no_mme"} 0
 ellamocn_initial_ue_messages_total{interface="s1",result="rejected"} 0
 ellamocn_initial_ue_messages_total{interface="s1",result="relayed"} 0
 ellamocn_initial_ue_messages_total{interface="s1",result="unknown_plmn"} 0
-# HELP ellamocn_overload_messages_total OVERLOAD START and OVERLOAD STOP messages received from MMEs and AMFs, by interface (s1, ng), procedure (overload_start, overload_stop) and result (relayed: sent to the radios that broadcast one of the operator's PLMNs, including the replay of an ongoing OVERLOAD START to a radio after its S1 or NG Setup; no_radio: no such radio is up; ignored: OVERLOAD STOP for GUMMEIs or GUAMIs with no ongoing overload action; invalid: undecodable or with an invalid GUMMEI or GUAMI).
+# HELP ellamocn_overload_messages_total OVERLOAD START and OVERLOAD STOP messages received from MMEs and AMFs, by interface (s1, ng), procedure (overload_start, overload_stop) and result (relayed: sent to the radios that broadcast one of the operator's PLMNs, including the replay of an ongoing OVERLOAD START to a radio after its S1 or NG Setup; no_radio: no such radio is up; ignored: OVERLOAD STOP for GUMMEIs or GUAMIs with no ongoing overload action; invalid: undecodable, with an invalid GUMMEI or GUAMI, or with none of the operator's PLMNs).
 # TYPE ellamocn_overload_messages_total counter
 ellamocn_overload_messages_total{interface="s1",procedure="overload_start",result="invalid"} 0
 ellamocn_overload_messages_total{interface="s1",procedure="overload_start",result="no_radio"} 0
@@ -303,12 +303,20 @@ ellamocn_pws_messages_total{interface="s1",procedure="write_replace_warning",res
 ellamocn_pws_messages_total{interface="s1",procedure="write_replace_warning",result="not_pws_operator"} 0
 ellamocn_pws_messages_total{interface="s1",procedure="write_replace_warning",result="relayed"} 0
 ellamocn_pws_messages_total{interface="s1",procedure="write_replace_warning",result="timeout"} 0
+# HELP ellamocn_radio_admission Radio associations with an S1 or NG Setup, by interface (s1, ng) and the radio allowlist entry their last setup matched (allowed: the radio's own entry; any_radio: the Any radio entry) or why none matched (not_listed, address_not_allowed, plmn_not_allowed, tac_not_allowed).
+# TYPE ellamocn_radio_admission gauge
+ellamocn_radio_admission{admission="address_not_allowed",interface="s1"} 0
+ellamocn_radio_admission{admission="allowed",interface="s1"} 0
+ellamocn_radio_admission{admission="any_radio",interface="s1"} 0
+ellamocn_radio_admission{admission="not_listed",interface="s1"} 0
+ellamocn_radio_admission{admission="plmn_not_allowed",interface="s1"} 0
+ellamocn_radio_admission{admission="tac_not_allowed",interface="s1"} 0
 # HELP ellamocn_radio_associations Radio (eNodeB, gNodeB) associations, by interface (s1, ng) and state (connected: SCTP association up, no successful S1 or NG Setup; up: S1 or NG Setup succeeded; setup_failed: SCTP association up, Ella MOCN rejected the last S1 or NG Setup).
 # TYPE ellamocn_radio_associations gauge
 ellamocn_radio_associations{interface="s1",state="connected"} 0
 ellamocn_radio_associations{interface="s1",state="setup_failed"} 0
 ellamocn_radio_associations{interface="s1",state="up"} 1
-# HELP ellamocn_setup_attempts_total Setup procedures (S1 Setup, NG Setup), by interface (s1, ng), side and result. side=radio: received from radios; result success, invalid (undecodable or invalid request), unknown_plmn (no operator serves a broadcast PLMN), no_mme, no_amf (no MME or AMF of the serving operators is up), mme_failure, amf_failure (the serving operators' MMEs or AMFs rejected the setup), error (the response could not be built or sent, or the radio left before the answer). side=core: sent to MMEs and AMFs; result success, failure (the MME or AMF rejected the request or answered with an invalid response), timeout (no answer from the MME or AMF), error (the request could not be built or sent, or the association dropped before the answer).
+# HELP ellamocn_setup_attempts_total Setup procedures (S1 Setup, NG Setup), by interface (s1, ng), side and result. side=radio: received from radios; result success, invalid (undecodable or invalid request), unknown_plmn (no operator serves a broadcast PLMN), not_allowed (refused by the radio allowlist), no_mme, no_amf (no MME or AMF of the serving operators is up), mme_failure, amf_failure (the serving operators' MMEs or AMFs rejected the setup), error (the response could not be built or sent, or the radio left before the answer). side=core: sent to MMEs and AMFs; result success, failure (the MME or AMF rejected the request or answered with an invalid response), timeout (no answer from the MME or AMF), error (the request could not be built or sent, or the association dropped before the answer).
 # TYPE ellamocn_setup_attempts_total counter
 ellamocn_setup_attempts_total{interface="s1",result="error",side="core"} 0
 ellamocn_setup_attempts_total{interface="s1",result="error",side="radio"} 0
@@ -316,6 +324,7 @@ ellamocn_setup_attempts_total{interface="s1",result="failure",side="core"} 0
 ellamocn_setup_attempts_total{interface="s1",result="invalid",side="radio"} 0
 ellamocn_setup_attempts_total{interface="s1",result="mme_failure",side="radio"} 0
 ellamocn_setup_attempts_total{interface="s1",result="no_mme",side="radio"} 0
+ellamocn_setup_attempts_total{interface="s1",result="not_allowed",side="radio"} 0
 ellamocn_setup_attempts_total{interface="s1",result="success",side="core"} 1
 ellamocn_setup_attempts_total{interface="s1",result="success",side="radio"} 2
 ellamocn_setup_attempts_total{interface="s1",result="timeout",side="core"} 0

@@ -34,6 +34,11 @@ const (
 	shutdownTimeout        = 5 * time.Second
 	tracingShutdownTimeout = 5 * time.Second
 	readHeaderTimeout      = 10 * time.Second
+	readTimeout            = 30 * time.Second
+	writeTimeout           = 5 * time.Minute
+	idleTimeout            = 2 * time.Minute
+	maxHeaderBytes         = 64 << 10
+	databaseUnavailable    = "the database does not answer"
 	CheckDatabase          = "database"
 )
 
@@ -118,12 +123,12 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	}
 
 	s1Gateway := s1.New(s1.Config{
-		Listener: cfg.S1Listener, Operators: database.ListOperators, Metrics: m, TracerProvider: tp, Logger: cfg.Logger,
+		Listener: cfg.S1Listener, Operators: database.ListOperators, Allowlist: database.ListAllowedRadios, Metrics: m, TracerProvider: tp, Logger: cfg.Logger,
 		Plane: plane,
 	})
 
 	ngGateway := ng.New(ng.Config{
-		Listener: cfg.NGListener, Operators: database.ListOperators, Metrics: m, TracerProvider: tp, Logger: cfg.Logger,
+		Listener: cfg.NGListener, Operators: database.ListOperators, Allowlist: database.ListAllowedRadios, Metrics: m, TracerProvider: tp, Logger: cfg.Logger,
 		Plane: plane,
 	})
 
@@ -140,16 +145,19 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		gateways.Wait()
 	}()
 
+	store := reconciling{DB: database, gateways: []reconciler{userPlane, s1Gateway, ngGateway}, logger: cfg.Logger}
+
 	srv := &http.Server{
 		Handler: api.NewHandler(api.Config{
 			Frontend:       cfg.Frontend,
-			Ready:          readiness(database),
+			Ready:          readiness(database, cfg.Logger),
 			Metrics:        newRegistry(database, requests, append(m.Collectors(s1Gateway, ngGateway), plane.Collectors()...)),
 			Requests:       requests,
 			Auth:           database,
 			OIDC:           oidc.NewLive(database, oidcSettings),
 			OIDCCookieKey:  func() []byte { return secrets.OIDCCookieKey },
-			Operators:      reconciling{DB: database, gateways: []reconciler{userPlane, s1Gateway, ngGateway}, logger: cfg.Logger},
+			Operators:      store,
+			RadioAllowlist: store,
 			UserPlane:      cfg.UserPlane.Enabled,
 			Plane:          plane,
 			S1:             s1Gateway,
@@ -162,6 +170,10 @@ func Run(ctx context.Context, cfg Config) (err error) {
 			Logger:         cfg.Logger,
 		}),
 		ReadHeaderTimeout: readHeaderTimeout,
+		ReadTimeout:       readTimeout,
+		WriteTimeout:      writeTimeout,
+		IdleTimeout:       idleTimeout,
+		MaxHeaderBytes:    maxHeaderBytes,
 		TLSConfig:         cfg.TLS,
 	}
 
@@ -253,12 +265,13 @@ func newTracerProvider(ctx context.Context, cfg Config) (trace.TracerProvider, f
 	return tp, tp.Shutdown, nil
 }
 
-func readiness(database *db.DB) func(ctx context.Context) []api.Check {
+func readiness(database *db.DB, logger *slog.Logger) func(ctx context.Context) []api.Check {
 	return func(ctx context.Context) []api.Check {
 		check := api.Check{Name: CheckDatabase, OK: true}
 
 		if err := database.Ping(ctx); err != nil {
-			check = api.Check{Name: CheckDatabase, Detail: err.Error()}
+			logger.WarnContext(ctx, "readiness check failed", slog.String("check", CheckDatabase), slog.Any("error", err))
+			check = api.Check{Name: CheckDatabase, Detail: databaseUnavailable}
 		}
 
 		return []api.Check{check}
@@ -344,6 +357,33 @@ func (r reconciling) UpdateOperator(ctx context.Context, o db.Operator) error {
 
 func (r reconciling) DeleteOperator(ctx context.Context, id int64) error {
 	err := r.DB.DeleteOperator(ctx, id)
+	if err == nil {
+		r.reconcile(ctx)
+	}
+
+	return err
+}
+
+func (r reconciling) CreateAllowedRadio(ctx context.Context, radio db.AllowedRadio) (int64, error) {
+	id, err := r.DB.CreateAllowedRadio(ctx, radio)
+	if err == nil {
+		r.reconcile(ctx)
+	}
+
+	return id, err
+}
+
+func (r reconciling) UpdateAllowedRadio(ctx context.Context, radio db.AllowedRadio) error {
+	err := r.DB.UpdateAllowedRadio(ctx, radio)
+	if err == nil {
+		r.reconcile(ctx)
+	}
+
+	return err
+}
+
+func (r reconciling) DeleteAllowedRadio(ctx context.Context, ref string) error {
+	err := r.DB.DeleteAllowedRadio(ctx, ref)
 	if err == nil {
 		r.reconcile(ctx)
 	}

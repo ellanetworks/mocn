@@ -21,6 +21,7 @@ tags:
   - name: Auth
   - name: Operators
   - name: Radios
+  - name: Radio allowlist
   - name: UE connections
   - name: Users
   - name: Single sign-on
@@ -521,6 +522,127 @@ paths:
                 properties:
                   result:
                     $ref: "#/components/schemas/Radio"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/radio-allowlist:
+    get:
+      tags: [Radio allowlist]
+      operationId: listAllowedRadios
+      summary: List the radio allowlist
+      description: Lists the allowlist entries, the Any radio entry first, then by ref.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/ListAllowedRadiosResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags: [Radio allowlist]
+      operationId: createAllowedRadio
+      summary: Create an allowlist entry
+      description: Needs the Admin or Network Manager role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAllowedRadioParams"
+      responses:
+        "201":
+          $ref: "#/components/responses/AllowedRadio"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/radio-allowlist/{ref}:
+    get:
+      tags: [Radio allowlist]
+      operationId: getAllowedRadio
+      summary: Get an allowlist entry
+      parameters:
+        - $ref: "#/components/parameters/RadioRef"
+      responses:
+        "200":
+          $ref: "#/components/responses/AllowedRadio"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      tags: [Radio allowlist]
+      operationId: updateAllowedRadio
+      summary: Replace the addresses, PLMNs and TACs of an allowlist entry
+      description: >-
+        Needs the Admin or Network Manager role. The identity cannot change. A connected radio that no entry matches
+        any longer is disconnected.
+      parameters:
+        - $ref: "#/components/parameters/RadioRef"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAllowedRadioParams"
+      responses:
+        "200":
+          $ref: "#/components/responses/AllowedRadio"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      tags: [Radio allowlist]
+      operationId: deleteAllowedRadio
+      summary: Delete an allowlist entry
+      description: >-
+        Needs the Admin or Network Manager role. A connected radio that no entry matches any longer is disconnected.
+      parameters:
+        - $ref: "#/components/parameters/RadioRef"
+      responses:
+        "200":
+          $ref: "#/components/responses/Success"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -1732,7 +1854,8 @@ components:
           type: boolean
           description: >-
             The operator whose core connects the common CBC. Its emergency warnings (PWS) are broadcast to every cell.
-            At most one operator is the PWS operator. Missing means false.
+            At most one operator is the PWS operator. Missing means false. Only an Admin can set it to true, or change it
+            on an update.
         plmns:
           type: array
           minItems: 1
@@ -1803,7 +1926,9 @@ components:
           type: array
           minItems: 1
           uniqueItems: true
-          description: IPv4 or IPv6 addresses, returned in canonical form.
+          description: >-
+            IPv4 or IPv6 unicast addresses that are not unspecified, link-local or the IPv4 broadcast address, returned
+            in canonical form.
           items:
             type: string
             anyOf:
@@ -1867,7 +1992,9 @@ components:
           type: array
           minItems: 1
           uniqueItems: true
-          description: IPv4 or IPv6 addresses, returned in canonical form.
+          description: >-
+            IPv4 or IPv6 unicast addresses that are not unspecified, link-local or the IPv4 broadcast address, returned
+            in canonical form.
           items:
             type: string
             anyOf:
@@ -2133,7 +2260,7 @@ components:
     Radio:
       type: object
       required: [type, supported_tas, state, connected_at, tnl_addresses, ue_connections]
-      description: A radio with an S1 or NG association to Ella MOCN. Learned at runtime, not stored.
+      description: A radio with an S1 or NG association to Ella MOCN. Learned at runtime; the radio allowlist is stored separately.
       properties:
         ref:
           type: string
@@ -2172,6 +2299,17 @@ components:
             the Global eNB ID or Global gNB ID are those of the rejected S1 or NG SETUP REQUEST.
         setup_failure:
           $ref: "#/components/schemas/RadioSetupFailure"
+        admission:
+          type: string
+          enum: [allowed, any_radio, not_listed, address_not_allowed, plmn_not_allowed, tac_not_allowed]
+          description: >-
+            The radio allowlist entry the last S1 or NG Setup matched (allowed: the radio's own entry; any_radio: the
+            Any radio entry), or why none matched. Absent before the radio sends a setup.
+        configuration_update_failure:
+          description: >-
+            The last eNB Configuration Update or RAN Configuration Update that Ella MOCN rejected. Absent when none
+            since the last successful setup or update.
+          $ref: "#/components/schemas/RadioSetupFailure"
         connected_at:
           type: string
           format: date-time
@@ -2192,6 +2330,83 @@ components:
             radio, sorted by operator name. Present in GET /api/v1/radios/{ref} responses, absent when empty.
           items:
             $ref: "#/components/schemas/OperatorUEConnections"
+
+    AllowedRadioAllowances:
+      type: object
+      properties:
+        addresses:
+          type: array
+          maxItems: 16
+          description: >-
+            IP addresses or prefixes the radio may connect from; every address of its SCTP association must be in one.
+            Empty or absent: any address. A single address is returned without a prefix length.
+          items:
+            type: string
+        plmns:
+          type: array
+          maxItems: 12
+          description: The PLMNs the radio may broadcast. Empty or absent, any PLMN.
+          items:
+            $ref: "#/components/schemas/PLMN"
+        tacs:
+          type: array
+          maxItems: 256
+          description: The TACs the radio may announce, at most 00ffff for an eNB. Empty or absent, any TAC.
+          items:
+            $ref: "#/components/schemas/TAC"
+
+    CreateAllowedRadioParams:
+      description: Exactly one of any_radio set to true, global_enb_id and global_gnb_id.
+      allOf:
+        - $ref: "#/components/schemas/AllowedRadioAllowances"
+        - type: object
+          properties:
+            any_radio:
+              type: boolean
+              description: The entry matches any radio. At most one entry has any_radio set to true.
+            global_enb_id:
+              $ref: "#/components/schemas/GlobalENBID"
+            global_gnb_id:
+              $ref: "#/components/schemas/GlobalGNBID"
+
+    UpdateAllowedRadioParams:
+      $ref: "#/components/schemas/AllowedRadioAllowances"
+
+    AllowedRadio:
+      description: >-
+        An entry of the radio allowlist. A radio may connect when at least one entry matches its identity, addresses,
+        PLMNs and TACs.
+      allOf:
+        - $ref: "#/components/schemas/AllowedRadioAllowances"
+        - type: object
+          required: [ref, any_radio, addresses, plmns, tacs]
+          properties:
+            ref:
+              type: string
+              description: any, or the radio's ref, as in /api/v1/radios/{ref}.
+            any_radio:
+              type: boolean
+            type:
+              $ref: "#/components/schemas/RANNodeType"
+            global_enb_id:
+              $ref: "#/components/schemas/GlobalENBID"
+            global_gnb_id:
+              $ref: "#/components/schemas/GlobalGNBID"
+
+    ListAllowedRadiosResponse:
+      type: object
+      required: [items, page, per_page, total_count]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AllowedRadio"
+        page:
+          type: integer
+        per_page:
+          type: integer
+        total_count:
+          type: integer
 
     RadioSetupFailure:
       type: object
@@ -2534,6 +2749,16 @@ components:
             properties:
               result:
                 $ref: "#/components/schemas/Operator"
+    AllowedRadio:
+      description: OK
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [result]
+            properties:
+              result:
+                $ref: "#/components/schemas/AllowedRadio"
     User:
       description: OK
       content:

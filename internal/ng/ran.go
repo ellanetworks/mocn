@@ -22,7 +22,10 @@ var (
 	causeTransportUnspecified   = ngap.CauseTransportUnspecified.Cause()
 )
 
-const noAMFTimeToWait = ngap.TimeToWaitV5s
+const (
+	noAMFTimeToWait      = ngap.TimeToWaitV5s
+	notAllowedTimeToWait = ngap.TimeToWaitV10s
+)
 
 func ranNodeLocked(n *ranAssoc) RANNode {
 	r := RANNode{
@@ -45,6 +48,11 @@ func ranNodeLocked(n *ranAssoc) RANNode {
 		r.Name = s.name
 		r.SupportedTAs = slices.Clone(s.tas)
 		r.DefaultPagingDRX = pagingDRXFrames(s.drx)
+		r.Admission = n.Admission
+	}
+
+	if f := n.UpdateFailure; f != nil {
+		r.ConfigurationUpdateFailure = &SetupFailure{Cause: f.Cause, Reason: f.Reason, At: f.At}
 	}
 
 	return r
@@ -141,7 +149,14 @@ func (p protocol) handleNGSetup(ctx context.Context, n *ranAssoc, value []byte) 
 
 	serving, err := p.core.BeginSetup(ctx, n, setup)
 
+	var notAllowed *assoc.NotAllowedError
+
 	switch {
+	case errors.As(err, &notAllowed):
+		p.rejectNGSetup(ctx, n, &setup, assoc.SetupNotAllowed, causeMiscUnspecified, ngap.Ptr(notAllowedTimeToWait), nil,
+			notAllowed.Reason)
+
+		return
 	case errors.Is(err, assoc.ErrNodeInUse):
 		p.rejectNGSetup(ctx, n, &setup, assoc.SetupInvalid, causeSemanticError, nil, nil,
 			"the Global gNB ID "+setup.Ref()+" is used by another radio")
@@ -311,7 +326,11 @@ func (p protocol) handleRANConfigurationUpdate(ctx context.Context, n *ranAssoc,
 		}
 	}
 
+	var notAllowed *assoc.NotAllowedError
+
 	switch err := p.core.Reconfigure(ctx, n, update, commit); {
+	case errors.As(err, &notAllowed):
+		p.rejectRANConfigurationUpdate(ctx, n, assoc.SetupNotAllowed, causeMiscUnspecified, nil, notAllowed.Reason)
 	case errors.Is(err, assoc.ErrNoOperator):
 		p.rejectRANConfigurationUpdate(ctx, n, assoc.SetupUnknownPLMN, causeUnknownPLMN, nil, err.Error())
 	case err != nil:
@@ -325,6 +344,7 @@ func (p protocol) rejectRANConfigurationUpdate(ctx context.Context, n *ranAssoc,
 	cause ngap.Cause, diag *ngap.CriticalityDiagnostics, reason string,
 ) {
 	tracing.SpanFailed(ctx, errType)
+	p.core.UpdateRejected(n, causeLabel(cause), reason)
 
 	n.Logger(p.log).WarnContext(ctx, "radio RAN Configuration Update rejected", slog.String("cause", cause.String()),
 		slog.String("reason", reason))

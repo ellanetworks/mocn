@@ -66,7 +66,7 @@ func (g *Gateway[S, R, I, C]) initMetrics() {
 	m, iface := g.cfg.Metrics, g.names.Interface
 
 	for side, results := range map[string][]string{
-		metrics.SideRadio: {SetupSuccess, SetupInvalid, SetupUnknownPLMN, g.names.NoCore, g.names.CoreFailure, SetupError},
+		metrics.SideRadio: {SetupSuccess, SetupInvalid, SetupUnknownPLMN, SetupNotAllowed, g.names.NoCore, g.names.CoreFailure, SetupError},
 		metrics.SideCore:  {SetupSuccess, SetupFailure, SetupTimeout, SetupError},
 	} {
 		for _, r := range results {
@@ -143,6 +143,7 @@ func (g *Gateway[S, R, I, C]) MetricsState() metrics.State {
 	s := metrics.State{
 		Interface:     g.names.Interface,
 		Radios:        map[string]int{},
+		Admission:     map[string]int{},
 		Core:          map[string]map[string]int{},
 		Overloaded:    map[string]int{},
 		UEConnections: map[string]int{},
@@ -150,6 +151,10 @@ func (g *Gateway[S, R, I, C]) MetricsState() metrics.State {
 
 	for _, st := range RadioStates {
 		s.RadioStates = append(s.RadioStates, string(st))
+	}
+
+	for _, a := range Admissions {
+		s.Admissions = append(s.Admissions, string(a))
 	}
 
 	for _, st := range States {
@@ -163,6 +168,10 @@ func (g *Gateway[S, R, I, C]) MetricsState() metrics.State {
 
 	for _, n := range g.radios {
 		s.Radios[string(n.StateLocked())]++
+
+		if n.Admission != "" {
+			s.Admission[string(n.Admission)]++
+		}
 	}
 
 	for _, o := range g.operators {

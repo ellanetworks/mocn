@@ -38,6 +38,7 @@ nav = [
       { "Single Sign-On" = "reference/api/oidc.md" },
       { "Operators" = "reference/api/operators.md" },
       { "Radios" = "reference/api/radios.md" },
+      { "Radio Allowlist" = "reference/api/radio_allowlist.md" },
       { "UE Connections" = "reference/api/ue_connections.md" },
       { "Status" = "reference/api/status.md" },
       { "Metrics" = "reference/api/metrics.md" },

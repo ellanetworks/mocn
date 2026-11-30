@@ -56,6 +56,7 @@ type Gateway[S Setup, R RadioConfig[R], I any, C Equaler[C]] struct {
 	radioGen      uint64
 	configs       *configView[C]
 	paging        *pagingView[S, R]
+	allowlist     allowlist
 }
 
 type loop struct {
@@ -217,6 +218,17 @@ func (g *Gateway[S, R, I, C]) Reconcile(ctx context.Context) error {
 		return err
 	}
 
+	var list allowlist
+
+	if g.cfg.Allowlist != nil {
+		radios, err := g.cfg.Allowlist(ctx)
+		if err != nil {
+			return err
+		}
+
+		list = newAllowlist(radios)
+	}
+
 	g.mu.Lock()
 	l := g.loop
 	g.mu.Unlock()
@@ -229,8 +241,12 @@ func (g *Gateway[S, R, I, C]) Reconcile(ctx context.Context) error {
 	}
 
 	g.mu.Lock()
+	g.allowlist = list
+	evicted := g.enforceAllowlistLocked()
 	g.changedLocked(ctx)
 	g.mu.Unlock()
+
+	g.evict(ctx, evicted)
 
 	return nil
 }

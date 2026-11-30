@@ -24,8 +24,10 @@ export type Permission =
   | "operator:read"
   | "operator:update"
   | "radio:read"
+  | "radio:update"
   | "oidc:read"
-  | "oidc:update";
+  | "oidc:update"
+  | "pws:update";
 
 const permissions: Record<RoleID, Permission[]> = {
   [RoleID.Admin]: [
@@ -34,8 +36,10 @@ const permissions: Record<RoleID, Permission[]> = {
     "operator:read",
     "operator:update",
     "radio:read",
+    "radio:update",
     "oidc:read",
     "oidc:update",
+    "pws:update",
   ],
   [RoleID.ReadOnly]: ["user:self", "operator:read", "radio:read"],
   [RoleID.NetworkManager]: [
@@ -43,6 +47,7 @@ const permissions: Record<RoleID, Permission[]> = {
     "operator:read",
     "operator:update",
     "radio:read",
+    "radio:update",
   ],
 };
 

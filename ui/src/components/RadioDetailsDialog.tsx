@@ -5,6 +5,7 @@ import {
   DialogContent,
   DialogTitle,
 } from "@mui/material";
+import { AllowRadioButton } from "@/components/AllowlistDialogs";
 import RadioOverview from "@/components/RadioOverview";
 import type { Radio } from "@/queries/radios";
 
@@ -30,6 +31,7 @@ export default function RadioDetailsDialog({
         <RadioOverview radio={radio} />
       </DialogContent>
       <DialogActions>
+        <AllowRadioButton radio={radio} />
         <Button onClick={onClose}>Close</Button>
       </DialogActions>
     </Dialog>

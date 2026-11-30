@@ -23,8 +23,8 @@ Every request is authorized against a role-based permission system with three bu
 | Role | Scope |
 |------|-------|
 | **Admin** | Full access to all resources and operations. |
-| **Network Manager** | Read Only, plus creating, updating and deleting operators. Cannot manage users. |
-| **Read Only** | Reads operators, radios and UE connections. |
+| **Network Manager** | Read Only, plus creating, updating and deleting operators and radio allowlist entries. |
+| **Read Only** | Reads operators, radios, the radio allowlist and UE connections. |
 
 ## Secret Storage
 
