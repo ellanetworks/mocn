@@ -92,6 +92,7 @@ type Names struct {
 type Config struct {
 	Listener        *sctp.Listener
 	Operators       func(ctx context.Context) ([]db.Operator, error)
+	Allowlist       func(ctx context.Context) ([]db.AllowedRadio, error)
 	Metrics         *metrics.Metrics
 	TracerProvider  trace.TracerProvider
 	Logger          *slog.Logger

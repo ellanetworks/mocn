@@ -123,12 +123,12 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	}
 
 	s1Gateway := s1.New(s1.Config{
-		Listener: cfg.S1Listener, Operators: database.ListOperators, Metrics: m, TracerProvider: tp, Logger: cfg.Logger,
+		Listener: cfg.S1Listener, Operators: database.ListOperators, Allowlist: database.ListAllowedRadios, Metrics: m, TracerProvider: tp, Logger: cfg.Logger,
 		Plane: plane,
 	})
 
 	ngGateway := ng.New(ng.Config{
-		Listener: cfg.NGListener, Operators: database.ListOperators, Metrics: m, TracerProvider: tp, Logger: cfg.Logger,
+		Listener: cfg.NGListener, Operators: database.ListOperators, Allowlist: database.ListAllowedRadios, Metrics: m, TracerProvider: tp, Logger: cfg.Logger,
 		Plane: plane,
 	})
 
@@ -145,6 +145,8 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		gateways.Wait()
 	}()
 
+	store := reconciling{DB: database, gateways: []reconciler{userPlane, s1Gateway, ngGateway}, logger: cfg.Logger}
+
 	srv := &http.Server{
 		Handler: api.NewHandler(api.Config{
 			Frontend:       cfg.Frontend,
@@ -154,7 +156,8 @@ func Run(ctx context.Context, cfg Config) (err error) {
 			Auth:           database,
 			OIDC:           oidc.NewLive(database, oidcSettings),
 			OIDCCookieKey:  func() []byte { return secrets.OIDCCookieKey },
-			Operators:      reconciling{DB: database, gateways: []reconciler{userPlane, s1Gateway, ngGateway}, logger: cfg.Logger},
+			Operators:      store,
+			RadioAllowlist: store,
 			UserPlane:      cfg.UserPlane.Enabled,
 			Plane:          plane,
 			S1:             s1Gateway,
@@ -354,6 +357,33 @@ func (r reconciling) UpdateOperator(ctx context.Context, o db.Operator) error {
 
 func (r reconciling) DeleteOperator(ctx context.Context, id int64) error {
 	err := r.DB.DeleteOperator(ctx, id)
+	if err == nil {
+		r.reconcile(ctx)
+	}
+
+	return err
+}
+
+func (r reconciling) CreateAllowedRadio(ctx context.Context, radio db.AllowedRadio) (int64, error) {
+	id, err := r.DB.CreateAllowedRadio(ctx, radio)
+	if err == nil {
+		r.reconcile(ctx)
+	}
+
+	return id, err
+}
+
+func (r reconciling) UpdateAllowedRadio(ctx context.Context, radio db.AllowedRadio) error {
+	err := r.DB.UpdateAllowedRadio(ctx, radio)
+	if err == nil {
+		r.reconcile(ctx)
+	}
+
+	return err
+}
+
+func (r reconciling) DeleteAllowedRadio(ctx context.Context, ref string) error {
+	err := r.DB.DeleteAllowedRadio(ctx, ref)
 	if err == nil {
 		r.reconcile(ctx)
 	}

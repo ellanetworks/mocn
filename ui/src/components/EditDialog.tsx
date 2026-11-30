@@ -24,6 +24,7 @@ interface EditDialogProps {
   failure?: string;
   notice?: ReactNode;
   description?: string;
+  fixedHeight?: boolean;
 }
 
 export default function EditDialog({
@@ -39,6 +40,7 @@ export default function EditDialog({
   failure = "Could not update",
   notice,
   description,
+  fixedHeight,
 }: EditDialogProps) {
   const content = useRef<HTMLDivElement>(null);
 
@@ -58,7 +60,15 @@ export default function EditDialog({
       onClose={onClose}
       fullWidth
       maxWidth="sm"
-      slotProps={{ paper: { component: "form", onSubmit: submit } }}
+      slotProps={{
+        paper: {
+          component: "form",
+          onSubmit: submit,
+          sx: fixedHeight
+            ? { height: "min(760px, calc(100% - 64px))" }
+            : undefined,
+        },
+      }}
     >
       <DialogTitle>{title}</DialogTitle>
       <DialogContent dividers ref={content}>

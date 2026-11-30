@@ -54,11 +54,13 @@ const (
 	permReadOIDC        permission = "oidc:read"
 	permUpdateOIDC      permission = "oidc:update"
 	permUpdatePWS       permission = "pws:update"
+
+	permUpdateRadioAllowlist permission = "radio:update"
 )
 
 var readPermissions = []permission{permReadOperators, permSelf}
 
-var operatePermissions = []permission{permUpdateOperators}
+var operatePermissions = []permission{permUpdateOperators, permUpdateRadioAllowlist}
 
 var permissions = map[db.Role][]permission{
 	db.RoleAdmin:          slices.Concat(readPermissions, operatePermissions, []permission{permManageUsers, permReadProfiles, permReadOIDC, permUpdateOIDC, permUpdatePWS}),

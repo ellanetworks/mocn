@@ -20,6 +20,11 @@ var (
 			"(connected: SCTP association up, no successful S1 or NG Setup; up: S1 or NG Setup succeeded; "+
 			"setup_failed: SCTP association up, Ella MOCN rejected the last S1 or NG Setup).",
 		[]string{"interface", "state"}, nil)
+	radioAdmissionDesc = prometheus.NewDesc("ellamocn_radio_admission",
+		"Radio associations with an S1 or NG Setup, by interface (s1, ng) and the result of the radio allowlist "+
+			"check on their last setup, in either admission mode (allowed, not_listed, address_not_allowed, "+
+			"plmn_not_allowed, tac_not_allowed).",
+		[]string{"interface", "admission"}, nil)
 	coreAssociationsDesc = prometheus.NewDesc("ellamocn_core_associations",
 		"Core (MME, AMF) associations of the configured MMEs and AMFs, by interface (s1, ng), operator and state "+
 			"(disconnected: no SCTP association; connected: SCTP association up, S1 or NG Setup not done; "+
@@ -51,6 +56,7 @@ func New() *Metrics {
 			Help: "Setup procedures (S1 Setup, NG Setup), by interface (s1, ng), side and result. " +
 				"side=radio: received from radios; result success, invalid (undecodable or invalid request), " +
 				"unknown_plmn (no operator serves a broadcast PLMN), " +
+				"not_allowed (refused by the radio allowlist), " +
 				"no_mme, no_amf (no MME or AMF of the serving operators is up), " +
 				"mme_failure, amf_failure (the serving operators' MMEs or AMFs rejected the setup), " +
 				"error (the response could not be built or sent, or the radio left before the answer). " +
@@ -106,6 +112,8 @@ type State struct {
 	Interface     string
 	RadioStates   []string
 	Radios        map[string]int
+	Admissions    []string
+	Admission     map[string]int
 	CoreStates    []string
 	Core          map[string]map[string]int
 	Overloaded    map[string]int
@@ -125,6 +133,8 @@ type stateCollector []Source
 func (c stateCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- radioAssociationsDesc
 
+	ch <- radioAdmissionDesc
+
 	ch <- coreAssociationsDesc
 
 	ch <- coreOverloadedDesc
@@ -139,6 +149,11 @@ func (c stateCollector) Collect(ch chan<- prometheus.Metric) {
 		for _, st := range s.RadioStates {
 			ch <- prometheus.MustNewConstMetric(radioAssociationsDesc, prometheus.GaugeValue, float64(s.Radios[st]),
 				s.Interface, st)
+		}
+
+		for _, a := range s.Admissions {
+			ch <- prometheus.MustNewConstMetric(radioAdmissionDesc, prometheus.GaugeValue, float64(s.Admission[a]),
+				s.Interface, a)
 		}
 
 		for name, states := range s.Core {

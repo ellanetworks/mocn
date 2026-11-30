@@ -12,8 +12,6 @@ import (
 	"github.com/ellanetworks/mocn/internal/gtpu"
 )
 
-const errPWSAdminOnly = "Only an Admin can choose the PWS operator"
-
 type operatorStore interface {
 	CreateOperator(ctx context.Context, o db.Operator) (int64, error)
 	UpdateOperator(ctx context.Context, o db.Operator) error
@@ -103,7 +101,7 @@ func createOperator(a *auth) http.Handler {
 
 		p, _ := principalFrom(r.Context())
 		if o.PWSOperator && !allowed(p.Role, permUpdatePWS) {
-			writeError(r.Context(), w, http.StatusForbidden, errPWSAdminOnly, nil, cfg.Logger)
+			forbidPWSChange(w, r, cfg)
 			return
 		}
 
@@ -138,7 +136,7 @@ func updateOperator(a *auth) http.Handler {
 
 		p, _ := principalFrom(r.Context())
 		if o.PWSOperator != old.PWSOperator && !allowed(p.Role, permUpdatePWS) {
-			writeError(r.Context(), w, http.StatusForbidden, errPWSAdminOnly, nil, cfg.Logger)
+			forbidPWSChange(w, r, cfg)
 			return
 		}
 
@@ -260,4 +258,8 @@ func operatorDetail(cfg Config, o db.Operator) Operator {
 	}
 
 	return resp
+}
+
+func forbidPWSChange(w http.ResponseWriter, r *http.Request, cfg Config) {
+	writeError(r.Context(), w, http.StatusForbidden, "Only an Admin can choose the PWS operator", nil, cfg.Logger)
 }

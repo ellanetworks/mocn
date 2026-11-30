@@ -200,6 +200,7 @@ describe("Radios", () => {
       "Addresses",
       "UE Connections",
       "Status",
+      "Allowlist",
     ]);
     expect(rows()).toEqual([
       [
@@ -209,6 +210,7 @@ describe("Radios", () => {
         "10.0.0.5, 10.0.0.6",
         "2",
         "Up",
+        "",
       ],
       [
         "eNB 4660",
@@ -217,9 +219,18 @@ describe("Radios", () => {
         "10.0.0.7",
         "0",
         "Connected",
+        "",
       ],
-      ["10.0.0.8", "eNB (4G)", "—", "10.0.0.8", "0", "Connected"],
-      ["srsgnb01", "gNB (5G)", "001-01 · 412 (24 bits)", "10.0.0.9", "1", "Up"],
+      ["10.0.0.8", "eNB (4G)", "—", "10.0.0.8", "0", "Connected", ""],
+      [
+        "srsgnb01",
+        "gNB (5G)",
+        "001-01 · 412 (24 bits)",
+        "10.0.0.9",
+        "1",
+        "Up",
+        "",
+      ],
     ]);
     expect(screen.getByRole("link", { name: "srsgnb01" })).toHaveAttribute(
       "href",
@@ -261,6 +272,7 @@ describe("Radios", () => {
       "10.0.0.10",
       "0",
       "Setup failed",
+      "",
     ]);
     expect(
       within(screen.getByRole("grid", { name: "Radios" }))

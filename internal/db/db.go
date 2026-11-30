@@ -179,6 +179,42 @@ var migrations = []string{
 	) WITHOUT ROWID;
 	CREATE INDEX oidc_used_states_expires_at ON oidc_used_states (expires_at);
 	ALTER TABLE users DROP COLUMN role_pinned;`,
+	`CREATE TABLE radio_allowlist (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		ref TEXT NOT NULL UNIQUE CHECK (ref != ''),
+		mcc TEXT CHECK (length(mcc) = 3 AND mcc NOT GLOB '*[^0-9]*'),
+		mnc TEXT CHECK (length(mnc) IN (2, 3) AND mnc NOT GLOB '*[^0-9]*'),
+		enb_id_type TEXT CHECK (enb_id_type IN ('macro', 'home', 'short_macro', 'long_macro')),
+		node_id INTEGER CHECK (node_id >= 0),
+		bit_length INTEGER CHECK (bit_length BETWEEN 22 AND 32),
+		CHECK (CASE WHEN ref = 'any'
+			THEN mcc IS NULL AND mnc IS NULL AND enb_id_type IS NULL AND node_id IS NULL AND bit_length IS NULL
+			ELSE mcc IS NOT NULL AND mnc IS NOT NULL AND node_id IS NOT NULL AND (enb_id_type IS NULL) != (bit_length IS NULL)
+			END),
+		CHECK (enb_id_type IS NULL OR node_id < CASE enb_id_type
+			WHEN 'macro' THEN 1 << 20 WHEN 'home' THEN 1 << 28 WHEN 'short_macro' THEN 1 << 18 ELSE 1 << 21 END),
+		CHECK (bit_length IS NULL OR node_id < 1 << bit_length)
+	);
+	INSERT INTO radio_allowlist (ref) VALUES ('any');
+	CREATE TABLE radio_allowlist_addresses (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		radio_id INTEGER NOT NULL REFERENCES radio_allowlist (id) ON DELETE CASCADE,
+		prefix TEXT NOT NULL CHECK (prefix != ''),
+		UNIQUE (radio_id, prefix)
+	);
+	CREATE TABLE radio_allowlist_plmns (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		radio_id INTEGER NOT NULL REFERENCES radio_allowlist (id) ON DELETE CASCADE,
+		mcc TEXT NOT NULL CHECK (length(mcc) = 3 AND mcc NOT GLOB '*[^0-9]*'),
+		mnc TEXT NOT NULL CHECK (length(mnc) IN (2, 3) AND mnc NOT GLOB '*[^0-9]*'),
+		UNIQUE (radio_id, mcc, mnc)
+	);
+	CREATE TABLE radio_allowlist_tacs (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		radio_id INTEGER NOT NULL REFERENCES radio_allowlist (id) ON DELETE CASCADE,
+		tac INTEGER NOT NULL CHECK (tac >= 0 AND tac < 1 << 24),
+		UNIQUE (radio_id, tac)
+	);`,
 }
 
 func Open(ctx context.Context, path string, opts ...Option) (*DB, error) {

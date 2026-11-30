@@ -21,7 +21,10 @@ var (
 	causeTransportUnavailable   = s1ap.CauseTransportResourceUnavailable.Cause()
 )
 
-const noMMETimeToWait = s1ap.TimeToWaitV5s
+const (
+	noMMETimeToWait      = s1ap.TimeToWaitV5s
+	notAllowedTimeToWait = s1ap.TimeToWaitV10s
+)
 
 func ranNodeLocked(n *ranAssoc) RANNode {
 	r := RANNode{
@@ -44,6 +47,11 @@ func ranNodeLocked(n *ranAssoc) RANNode {
 		r.Name = s.name
 		r.SupportedTAs = slices.Clone(s.tas)
 		r.DefaultPagingDRX = pagingDRXFrames(s.drx)
+		r.Admission = n.Admission
+	}
+
+	if f := n.UpdateFailure; f != nil {
+		r.ConfigurationUpdateFailure = &SetupFailure{Cause: f.Cause, Reason: f.Reason, At: f.At}
 	}
 
 	return r
@@ -139,7 +147,14 @@ func (p protocol) handleS1Setup(ctx context.Context, n *ranAssoc, value []byte) 
 
 	serving, err := p.core.BeginSetup(ctx, n, setup)
 
+	var notAllowed *assoc.NotAllowedError
+
 	switch {
+	case errors.As(err, &notAllowed):
+		p.rejectS1Setup(ctx, n, &setup, assoc.SetupNotAllowed, causeMiscUnspecified, s1ap.Ptr(notAllowedTimeToWait), nil,
+			notAllowed.Reason)
+
+		return
 	case errors.Is(err, assoc.ErrNodeInUse):
 		p.rejectS1Setup(ctx, n, &setup, assoc.SetupInvalid, causeSemanticError, nil, nil,
 			"the Global eNB ID "+setup.Ref()+" is used by another radio")
@@ -294,7 +309,11 @@ func (p protocol) handleENBConfigurationUpdate(ctx context.Context, n *ranAssoc,
 		}
 	}
 
+	var notAllowed *assoc.NotAllowedError
+
 	switch err := p.core.Reconfigure(ctx, n, update, commit); {
+	case errors.As(err, &notAllowed):
+		p.rejectENBConfigurationUpdate(ctx, n, assoc.SetupNotAllowed, causeMiscUnspecified, nil, notAllowed.Reason)
 	case errors.Is(err, assoc.ErrNoOperator):
 		p.rejectENBConfigurationUpdate(ctx, n, assoc.SetupUnknownPLMN, causeUnknownPLMN, nil, err.Error())
 	case err != nil:
@@ -308,6 +327,7 @@ func (p protocol) rejectENBConfigurationUpdate(ctx context.Context, n *ranAssoc,
 	cause s1ap.Cause, diag *s1ap.CriticalityDiagnostics, reason string,
 ) {
 	tracing.SpanFailed(ctx, errType)
+	p.core.UpdateRejected(n, causeLabel(cause), reason)
 
 	n.Logger(p.log).WarnContext(ctx, "radio eNB Configuration Update rejected", slog.String("cause", cause.String()),
 		slog.String("reason", reason))

@@ -30,19 +30,21 @@ type RadioSetupFailure struct {
 }
 
 type Radio struct {
-	Ref                     string                  `json:"ref,omitempty"`
-	Type                    string                  `json:"type"`
-	GlobalENBID             *GlobalENBID            `json:"global_enb_id,omitempty"`
-	GlobalGNBID             *GlobalGNBID            `json:"global_gnb_id,omitempty"`
-	Name                    string                  `json:"name,omitempty"`
-	SupportedTAs            []SupportedTA           `json:"supported_tas"`
-	DefaultPagingDRX        int                     `json:"default_paging_drx,omitempty"`
-	State                   string                  `json:"state"`
-	SetupFailure            *RadioSetupFailure      `json:"setup_failure,omitempty"`
-	ConnectedAt             time.Time               `json:"connected_at"`
-	TNLAddresses            []string                `json:"tnl_addresses"`
-	UEConnections           int                     `json:"ue_connections"`
-	UEConnectionsByOperator []OperatorUEConnections `json:"ue_connections_by_operator,omitempty"`
+	Ref                        string                  `json:"ref,omitempty"`
+	Admission                  string                  `json:"admission,omitempty"`
+	ConfigurationUpdateFailure *RadioSetupFailure      `json:"configuration_update_failure,omitempty"`
+	Type                       string                  `json:"type"`
+	GlobalENBID                *GlobalENBID            `json:"global_enb_id,omitempty"`
+	GlobalGNBID                *GlobalGNBID            `json:"global_gnb_id,omitempty"`
+	Name                       string                  `json:"name,omitempty"`
+	SupportedTAs               []SupportedTA           `json:"supported_tas"`
+	DefaultPagingDRX           int                     `json:"default_paging_drx,omitempty"`
+	State                      string                  `json:"state"`
+	SetupFailure               *RadioSetupFailure      `json:"setup_failure,omitempty"`
+	ConnectedAt                time.Time               `json:"connected_at"`
+	TNLAddresses               []string                `json:"tnl_addresses"`
+	UEConnections              int                     `json:"ue_connections"`
+	UEConnectionsByOperator    []OperatorUEConnections `json:"ue_connections_by_operator,omitempty"`
 }
 
 type ListRadiosResponse struct {
@@ -126,8 +128,11 @@ func s1RadioResponse(n s1.RANNode, ues []ueRecord) Radio {
 		resp.GlobalENBID = globalENBIDOfDB(*e)
 	}
 
+	resp.Admission = string(n.Admission)
+	resp.ConfigurationUpdateFailure = radioFailureResponse(n.ConfigurationUpdateFailure)
+
 	if f := n.SetupFailure; f != nil {
-		resp.SetupFailure = &RadioSetupFailure{Cause: f.Cause, Reason: f.Reason, At: f.At.UTC()}
+		resp.SetupFailure = radioFailureResponse(f)
 	} else if e := n.GlobalENBID; e != nil {
 		resp.Ref = e.Ref()
 		resp.UEConnections = countUEConnections(ues, onRadio(resp.Ref))
@@ -156,8 +161,11 @@ func ngRadioResponse(n ng.RANNode, ues []ueRecord) Radio {
 		resp.GlobalGNBID = globalGNBIDOfDB(*g)
 	}
 
+	resp.Admission = string(n.Admission)
+	resp.ConfigurationUpdateFailure = radioFailureResponse((*s1.SetupFailure)(n.ConfigurationUpdateFailure))
+
 	if f := n.SetupFailure; f != nil {
-		resp.SetupFailure = &RadioSetupFailure{Cause: f.Cause, Reason: f.Reason, At: f.At.UTC()}
+		resp.SetupFailure = radioFailureResponse((*s1.SetupFailure)(f))
 	} else if g := n.GlobalGNBID; g != nil {
 		resp.Ref = g.Ref()
 		resp.UEConnections = countUEConnections(ues, onRadio(resp.Ref))
@@ -173,4 +181,12 @@ func ngRadioResponse(n ng.RANNode, ues []ueRecord) Radio {
 	}
 
 	return resp
+}
+
+func radioFailureResponse(f *s1.SetupFailure) *RadioSetupFailure {
+	if f == nil {
+		return nil
+	}
+
+	return &RadioSetupFailure{Cause: f.Cause, Reason: f.Reason, At: f.At.UTC()}
 }

@@ -29,10 +29,12 @@ type Radio[S, R any] struct {
 	tx          *Transport
 	ref         atomic.Pointer[string]
 
-	Setup   *S
-	Up      bool
-	Failure *RadioSetupFailure[S]
-	push    push[R]
+	Setup         *S
+	Up            bool
+	Failure       *RadioSetupFailure[S]
+	Admission     Admission
+	UpdateFailure *UpdateFailure
+	push          push[R]
 }
 
 type RadioSetupFailure[S any] struct {
@@ -262,6 +264,15 @@ func (g *Gateway[S, R, I, C]) BeginSetup(ctx context.Context, n *Radio[S, R], se
 
 	g.mu.Lock()
 
+	n.UpdateFailure = nil
+
+	if err := g.admitLocked(n, setup); err != nil {
+		g.clearSetupLocked(n)
+		g.mu.Unlock()
+
+		return nil, err
+	}
+
 	stale := g.holderLocked(n, ref)
 	if stale != nil && !sameAddresses(stale.addrs, n.addrs) {
 		g.clearSetupLocked(n)
@@ -320,8 +331,14 @@ func (g *Gateway[S, R, I, C]) Reconfigure(ctx context.Context, n *Radio[S, R], u
 		return ErrNoOperator
 	}
 
+	admission := n.Admission
+	if err := g.admitLocked(n, next); err != nil {
+		n.Admission = admission
+		return err
+	}
+
 	before := g.servingLocked(*n.Setup)
-	n.Setup = &next
+	n.Setup, n.UpdateFailure = &next, nil
 
 	var added []int64
 
