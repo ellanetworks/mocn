@@ -273,6 +273,8 @@ func (g *Gateway[S, R, I, C]) runClient(ctx context.Context, c *Client[I, C]) {
 			continue
 		}
 
+		conn.SetWriteTimeout(g.cfg.CoreWriteStall)
+
 		assoc := &Core{Peer: c.Peer, conn: conn, tx: g.tx}
 
 		g.mu.Lock()

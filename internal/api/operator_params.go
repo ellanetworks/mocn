@@ -225,6 +225,11 @@ func coreNodesOf(in [][]string, field, what string) ([]db.CoreNode, error) {
 			}
 
 			addr = addr.Unmap()
+			if !dialable(addr) {
+				return nil, fmt.Errorf("%s: %s cannot be a TNL address: it must be a unicast address that is not "+
+					"unspecified, link-local or broadcast", field, addr)
+			}
+
 			if seen[addr] {
 				return nil, fmt.Errorf("%s list %s twice", field, addr)
 			}
@@ -237,4 +242,9 @@ func coreNodesOf(in [][]string, field, what string) ([]db.CoreNode, error) {
 	}
 
 	return out, nil
+}
+
+func dialable(addr netip.Addr) bool {
+	return !addr.IsUnspecified() && !addr.IsMulticast() && !addr.IsLinkLocalUnicast() &&
+		addr != netip.AddrFrom4([4]byte{255, 255, 255, 255})
 }

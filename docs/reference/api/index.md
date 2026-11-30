@@ -25,9 +25,9 @@ These paths take no token: `GET /api/v1/livez`, `GET /api/v1/readyz`, `GET /api/
 | --------------- | --------- | ------ |
 | Admin           | `1`       | Everything. |
 | Read Only       | `2`       | Reading [operators](operators.md), [radios](radios.md) and [UE connections](ue_connections.md). |
-| Network Manager | `3`       | Read Only, plus creating, updating and deleting operators. |
+| Network Manager | `3`       | Read Only, plus creating, updating and deleting operators, except choosing the PWS operator. |
 
-Only an Admin manages [users](users.md) and [single sign-on](oidc.md), and reads [profiles](pprof.md). Every user reads its own user, changes its own password, and manages its own API tokens.
+Only an Admin manages [users](users.md) and [single sign-on](oidc.md), chooses the PWS operator, and reads [profiles](pprof.md). Every user reads its own user, changes its own password, and manages its own API tokens.
 
 An API token has the role of its user, but cannot create API tokens, change a password, manage users, or update the [single sign-on](oidc.md#update-the-oidc-settings) settings.
 

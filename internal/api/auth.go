@@ -53,6 +53,7 @@ const (
 	permReadProfiles    permission = "pprof:read"
 	permReadOIDC        permission = "oidc:read"
 	permUpdateOIDC      permission = "oidc:update"
+	permUpdatePWS       permission = "pws:update"
 )
 
 var readPermissions = []permission{permReadOperators, permSelf}
@@ -60,7 +61,7 @@ var readPermissions = []permission{permReadOperators, permSelf}
 var operatePermissions = []permission{permUpdateOperators}
 
 var permissions = map[db.Role][]permission{
-	db.RoleAdmin:          slices.Concat(readPermissions, operatePermissions, []permission{permManageUsers, permReadProfiles, permReadOIDC, permUpdateOIDC}),
+	db.RoleAdmin:          slices.Concat(readPermissions, operatePermissions, []permission{permManageUsers, permReadProfiles, permReadOIDC, permUpdateOIDC, permUpdatePWS}),
 	db.RoleReadOnly:       readPermissions,
 	db.RoleNetworkManager: slices.Concat(readPermissions, operatePermissions),
 }

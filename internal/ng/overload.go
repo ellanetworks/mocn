@@ -233,9 +233,12 @@ func (g *Gateway) overloadStart(ctx context.Context, a *amfAssoc, log *slog.Logg
 	var radios []*ranAssoc
 
 	if !g.core.UpdateCore(ctx, a, func(c *amfClient) bool {
+		op, _ := g.core.OperatorLocked(c.OperatorID())
+
 		if len(guamis) == 0 {
-			op, _ := g.core.OperatorLocked(c.OperatorID())
 			guamis = operatorGUAMIs(c.Info.served, op.PLMNs)
+		} else {
+			guamis = slices.DeleteFunc(guamis, func(id GUAMI) bool { return !slices.Contains(op.PLMNs, id.PLMN) })
 		}
 
 		if len(guamis) == 0 {

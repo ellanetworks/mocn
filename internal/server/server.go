@@ -34,6 +34,11 @@ const (
 	shutdownTimeout        = 5 * time.Second
 	tracingShutdownTimeout = 5 * time.Second
 	readHeaderTimeout      = 10 * time.Second
+	readTimeout            = 30 * time.Second
+	writeTimeout           = 5 * time.Minute
+	idleTimeout            = 2 * time.Minute
+	maxHeaderBytes         = 64 << 10
+	databaseUnavailable    = "the database does not answer"
 	CheckDatabase          = "database"
 )
 
@@ -143,7 +148,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	srv := &http.Server{
 		Handler: api.NewHandler(api.Config{
 			Frontend:       cfg.Frontend,
-			Ready:          readiness(database),
+			Ready:          readiness(database, cfg.Logger),
 			Metrics:        newRegistry(database, requests, append(m.Collectors(s1Gateway, ngGateway), plane.Collectors()...)),
 			Requests:       requests,
 			Auth:           database,
@@ -162,6 +167,10 @@ func Run(ctx context.Context, cfg Config) (err error) {
 			Logger:         cfg.Logger,
 		}),
 		ReadHeaderTimeout: readHeaderTimeout,
+		ReadTimeout:       readTimeout,
+		WriteTimeout:      writeTimeout,
+		IdleTimeout:       idleTimeout,
+		MaxHeaderBytes:    maxHeaderBytes,
 		TLSConfig:         cfg.TLS,
 	}
 
@@ -253,12 +262,13 @@ func newTracerProvider(ctx context.Context, cfg Config) (trace.TracerProvider, f
 	return tp, tp.Shutdown, nil
 }
 
-func readiness(database *db.DB) func(ctx context.Context) []api.Check {
+func readiness(database *db.DB, logger *slog.Logger) func(ctx context.Context) []api.Check {
 	return func(ctx context.Context) []api.Check {
 		check := api.Check{Name: CheckDatabase, OK: true}
 
 		if err := database.Ping(ctx); err != nil {
-			check = api.Check{Name: CheckDatabase, Detail: err.Error()}
+			logger.WarnContext(ctx, "readiness check failed", slog.String("check", CheckDatabase), slog.Any("error", err))
+			check = api.Check{Name: CheckDatabase, Detail: databaseUnavailable}
 		}
 
 		return []api.Check{check}

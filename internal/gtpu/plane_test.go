@@ -198,12 +198,12 @@ func TestQuarantine(t *testing.T) {
 }
 
 func TestNoTEIDZero(t *testing.T) {
-	p, _ := newTestPlane(t, 0, 1<<28, 5)
+	p, _ := newTestPlane(t, 0, 0xf0000005)
 	path := testPath(t, p)
 
 	tun, err := p.Open(path, Core, TLA(sgw), 1)
-	if err != nil || tun.TEID != 5 {
-		t.Fatalf("tunnel = %+v, %v, want TEID 5", tun, err)
+	if err != nil || tun.TEID != 0xf0000005 {
+		t.Fatalf("tunnel = %+v, %v, want TEID 0xf0000005", tun, err)
 	}
 }
 

@@ -145,7 +145,7 @@ The state of an MME, learned from its S1 association and not stored.
 | `served_gummeis[].served_group_ids` | array | Served MME group IDs, `0` to `65535`. |
 | `served_gummeis[].served_mmecs`     | array | Served MME codes, `0` to `255`. |
 | `relative_mme_capacity` | int    | Relative MME Capacity, `0` to `255`. Absent before the S1 Setup. |
-| `overload`              | array  | The GUMMEIs of the MME with an ongoing overload action, from OVERLOAD START and OVERLOAD STOP. Absent when none. Cleared when the S1 association is lost. |
+| `overload`              | array  | The GUMMEIs of the MME with an ongoing overload action, from OVERLOAD START and OVERLOAD STOP. Only GUMMEIs of the operator's PLMNs are kept and relayed. Absent when none. Cleared when the S1 association is lost. |
 | `overload[].gummei`     | object | GUMMEI: `plmn`, `mme_group_id` (`0` to `65535`) and `mme_code` (`0` to `255`). |
 | `overload[].overload_action` | string | Overload Action from the last OVERLOAD START that applies to the GUMMEI: `reject_non_emergency_mo_dt`, `reject_rrc_cr_signalling`, `permit_emergency_sessions_and_mobile_terminated_services_only`, `permit_high_priority_sessions_and_mobile_terminated_services_only`, `reject_delay_tolerant_access`, `permit_high_priority_sessions_and_exception_reporting_and_mobile_terminated_services_only` or `not_accept_mo_data_or_delay_tolerant_access_from_cp_ciot`. |
 | `overload[].traffic_load_reduction_indication` | int | Traffic Load Reduction Indication from the same OVERLOAD START: the percentage of the traffic to reject, `1` to `99`. Absent when the MME did not include it. |
@@ -180,7 +180,7 @@ The state of an AMF, learned from its NG association and not stored.
 | `relative_amf_capacity` | int    | Relative AMF Capacity, `0` to `255`. Absent before the NG Setup. |
 | `unavailable_guamis`    | array  | GUAMIs that an AMF STATUS INDICATION marked unavailable, in the format of `served_guamis`. Absent when none. Cleared by NG Setup and by an AMF CONFIGURATION UPDATE with a Served GUAMI List. |
 | `overload`              | array  | The ongoing overload actions of the AMF, from OVERLOAD START and OVERLOAD STOP. A GUAMI is in at most one item: a later OVERLOAD START replaces the earlier one for its GUAMIs. Absent when none. Cleared by NG Setup and the loss of the NG association. |
-| `overload[].guamis`     | array  | GUAMI List of the OVERLOAD START, in the format of `served_guamis`. The served GUAMIs of the operator's PLMNs when the OVERLOAD START has no GUAMI List. |
+| `overload[].guamis`     | array  | The GUAMIs of the operator's PLMNs in the GUAMI List of the OVERLOAD START, in the format of `served_guamis`. The served GUAMIs of the operator's PLMNs when the OVERLOAD START has no GUAMI List. |
 | `overload[].overload_action` | string | Overload Action of the AMF Overload Response: `reject_non_emergency_mo_dt`, `reject_rrc_cr_signalling`, `permit_emergency_sessions_and_mobile_terminated_services_only` or `permit_high_priority_sessions_and_mobile_terminated_services_only`. Absent when the AMF did not include it. |
 | `overload[].traffic_load_reduction_indication` | int | AMF Traffic Load Reduction Indication: the percentage of the traffic to reject, `1` to `99`. Absent when the AMF did not include it. |
 | `overload[].slices`     | array  | Overload Start NSSAI List: each with `snssais`, and `overload_action` (Slice Overload Response) and `traffic_load_reduction_indication` (Slice Traffic Load Reduction Indication) when the AMF included them. Absent when none. |
@@ -290,7 +290,7 @@ This path returns the operator as [Get an Operator](#get-an-operator) returns it
 | Field                         | Type    | Required | Description |
 | ----------------------------- | ------- | -------- | ----------- |
 | `name`                        | string  | Yes      | 1 to 64 characters, after leading and trailing spaces are removed. Unique. |
-| `pws_operator`                | boolean | No       | Default `false`. At most one operator has `true`. |
+| `pws_operator`                | boolean | No       | Default `false`. At most one operator has `true`. Only an Admin can set it to `true`, or change it on an update. |
 | `plmns`                       | array   | Yes      | 1 to 12 PLMNs, each listed once, and owned by no other operator. Operators with MMEs have at most 32 PLMNs in total, and operators with AMFs at most 12. |
 | `plmns[].mcc`                 | string  | Yes      | 3 digits. |
 | `plmns[].mnc`                 | string  | Yes      | 2 or 3 digits. |
@@ -303,9 +303,9 @@ This path returns the operator as [Get an Operator](#get-an-operator) returns it
 | `global_gnb_id.gnb_id`        | int     | Yes      | `0` to 2^`bit_length` - 1. |
 | `global_gnb_id.bit_length`    | int     | Yes      | `22` to `32`. |
 | `mmes`                        | array   | No       | MMEs. |
-| `mmes[].tnl_addresses`        | array   | Yes      | At least one IPv4 or IPv6 address, without a zone. An address appears at most once across the operator's MMEs. Returned in canonical form. |
+| `mmes[].tnl_addresses`        | array   | Yes      | At least one IPv4 or IPv6 unicast address, without a zone, that is not unspecified, link-local or the IPv4 broadcast address. An address appears at most once across the operator's MMEs. Returned in canonical form. |
 | `amfs`                        | array   | No       | AMFs. |
-| `amfs[].tnl_addresses`        | array   | Yes      | At least one IPv4 or IPv6 address, without a zone. An address appears at most once across the operator's AMFs. Returned in canonical form. |
+| `amfs[].tnl_addresses`        | array   | Yes      | At least one IPv4 or IPv6 unicast address, without a zone, that is not unspecified, link-local or the IPv4 broadcast address. An address appears at most once across the operator's AMFs. Returned in canonical form. |
 | `user_plane`                  | object  | No       | Absent for the defaults. |
 | `user_plane.aggregation`      | boolean | No       | Default `true` when `ran.user_plane.enabled` is `true` in the configuration file, `false` otherwise. `true` gets `400` when it is `false`. |
 

@@ -256,6 +256,11 @@ func (s *slowPath) errorIndication(in inbound, h header) {
 		return
 	}
 
+	if in.from.Addr().Unmap() != peer {
+		s.p.stats.errorIndication(originReceived, resultWrongSender)
+		return
+	}
+
 	result := resultNoTunnel
 
 	for _, t := range s.p.byPeerEndpoint(Endpoint{Addr: peer, TEID: teid}) {

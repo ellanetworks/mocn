@@ -102,6 +102,7 @@ type Config struct {
 	RetryInterval   time.Duration
 	ReconnectMin    time.Duration
 	ReconnectMax    time.Duration
+	CoreWriteStall  time.Duration
 	Now             func() time.Time
 	IntN            func(n int) int
 	Plane           *gtpu.Plane
@@ -114,6 +115,7 @@ const (
 	defaultRetryInterval   = 10 * time.Second
 	defaultReconnectMin    = time.Second
 	defaultReconnectMax    = 30 * time.Second
+	defaultCoreWriteStall  = 5 * time.Second
 	serverShutdownTimeout  = 5 * time.Second
 	clientShutdownTimeout  = 5 * time.Second
 	dialTimeout            = 10 * time.Second
@@ -150,6 +152,7 @@ func (cfg Config) withDefaults(names Names) Config {
 		{&cfg.RetryInterval, defaultRetryInterval},
 		{&cfg.ReconnectMin, defaultReconnectMin},
 		{&cfg.ReconnectMax, defaultReconnectMax},
+		{&cfg.CoreWriteStall, defaultCoreWriteStall},
 	} {
 		if *d.v <= 0 {
 			*d.v = d.def

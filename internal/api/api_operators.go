@@ -12,6 +12,8 @@ import (
 	"github.com/ellanetworks/mocn/internal/gtpu"
 )
 
+const errPWSAdminOnly = "Only an Admin can choose the PWS operator"
+
 type operatorStore interface {
 	CreateOperator(ctx context.Context, o db.Operator) (int64, error)
 	UpdateOperator(ctx context.Context, o db.Operator) error
@@ -99,6 +101,12 @@ func createOperator(a *auth) http.Handler {
 			return
 		}
 
+		p, _ := principalFrom(r.Context())
+		if o.PWSOperator && !allowed(p.Role, permUpdatePWS) {
+			writeError(r.Context(), w, http.StatusForbidden, errPWSAdminOnly, nil, cfg.Logger)
+			return
+		}
+
 		id, err := cfg.Operators.CreateOperator(r.Context(), o)
 		if err != nil {
 			writeOperatorError(w, r, cfg, err, "Failed to create operator")
@@ -107,7 +115,6 @@ func createOperator(a *auth) http.Handler {
 
 		o.ID = id
 
-		p, _ := principalFrom(r.Context())
 		a.audit(r, "create_operator", p.Email, "Operator "+o.Name+" created")
 		writeResponse(r.Context(), w, operatorDetail(cfg, o), http.StatusCreated, cfg.Logger)
 	})
@@ -129,6 +136,12 @@ func updateOperator(a *auth) http.Handler {
 
 		o.ID = old.ID
 
+		p, _ := principalFrom(r.Context())
+		if o.PWSOperator != old.PWSOperator && !allowed(p.Role, permUpdatePWS) {
+			writeError(r.Context(), w, http.StatusForbidden, errPWSAdminOnly, nil, cfg.Logger)
+			return
+		}
+
 		if err := cfg.Operators.UpdateOperator(r.Context(), o); err != nil {
 			writeOperatorError(w, r, cfg, err, "Failed to update operator")
 			return
@@ -139,7 +152,10 @@ func updateOperator(a *auth) http.Handler {
 			details = fmt.Sprintf("Operator %s updated and renamed %s", old.Name, o.Name)
 		}
 
-		p, _ := principalFrom(r.Context())
+		if o.PWSOperator != old.PWSOperator {
+			details += fmt.Sprintf(", pws_operator changed to %t", o.PWSOperator)
+		}
+
 		a.audit(r, "update_operator", p.Email, details)
 		writeResponse(r.Context(), w, operatorDetail(cfg, o), http.StatusOK, cfg.Logger)
 	})

@@ -171,7 +171,7 @@ func TestSecurityHeaders(t *testing.T) {
 
 		for name, want := range map[string]string{
 			"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
-			"Strict-Transport-Security": "",
+			"Strict-Transport-Security": "", "Cache-Control": "no-store",
 		} {
 			if got := h.Get(name); got != want {
 				t.Errorf("%s %s: %s = %q, want %q", req.Method, req.URL, name, got, want)

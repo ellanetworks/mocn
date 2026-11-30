@@ -28,6 +28,8 @@ func TestFrontend(t *testing.T) {
 		{path: "/settings", status: http.StatusOK, body: "<html></html>"},
 		{path: "/messages/12", status: http.StatusOK, body: "<html></html>"},
 		{path: "/assets/missing.js", status: http.StatusNotFound},
+		{path: "/assets/", status: http.StatusNotFound},
+		{path: "/assets", status: http.StatusOK, body: "<html></html>"},
 		{path: "/api/v1/unknown", status: http.StatusNotFound},
 	}
 

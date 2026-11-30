@@ -361,3 +361,38 @@ func settle(t *testing.T, h *harness, gnb *peer, amfs ...string) {
 		}
 	}
 }
+
+func TestOverloadStartKeepsOnlyTheOperatorsGUAMIs(t *testing.T) {
+	t.Parallel()
+
+	skipWithoutSCTP(t)
+
+	amfs := listenAMF(t, "127.0.1.130")
+	h := startGatewayWith(t, ng.Config{CorePort: amfs.Port()}, operatorA("127.0.1.130"))
+
+	gnb := h.connectGNB(t)
+	gnb.Send(t, setupRequest(t, 1, "gnb1", ngap.PagingDRXv128, ta(t, 1, "00101")))
+
+	amf, _ := setupAMF(t, amfs, setupResponse(t, "amf1", 0, "00101", guami(t, "00101", 2, 1, 1)))
+
+	expect(t, gnb, "successful", ngap.ProcNGSetup, ngap.ParseNGSetupResponse)
+
+	own := guami(t, "00101", 2, 1, 1)
+	foreign := guami(t, "002002", 2, 1, 1)
+
+	amf.Send(t, &ngap.OverloadStart{
+		AMFOverloadResponse: &ngap.OverloadResponse{OverloadAction: new(ngap.OverloadActionRejectRRCCRSignalling)},
+		GUAMIList:           ngap.GUAMIList{{GUAMI: foreign}, {GUAMI: own}},
+	})
+
+	start := expect(t, gnb, "initiating", ngap.ProcOverloadStart, ngap.ParseOverloadStart)
+	if len(start.GUAMIList) != 1 || start.GUAMIList[0].GUAMI != own {
+		t.Fatalf("Overload Start GUAMI List = %+v, want only operator A's", start.GUAMIList)
+	}
+
+	amf.Send(t, &ngap.OverloadStart{
+		AMFOverloadResponse: &ngap.OverloadResponse{OverloadAction: new(ngap.OverloadActionRejectRRCCRSignalling)},
+		GUAMIList:           ngap.GUAMIList{{GUAMI: foreign}},
+	})
+	gnb.Quiet(t, 200*time.Millisecond)
+}

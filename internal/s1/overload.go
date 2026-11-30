@@ -147,9 +147,12 @@ func (g *Gateway) overloadStart(ctx context.Context, a *mmeAssoc, log *slog.Logg
 	var radios []*ranAssoc
 
 	if !g.core.UpdateCore(ctx, a, func(c *mmeClient) bool {
+		o, _ := g.core.OperatorLocked(c.OperatorID())
+
 		if len(gummeis) == 0 {
-			o, _ := g.core.OperatorLocked(c.OperatorID())
 			gummeis = mmeGUMMEIs(c.Info.served, o.PLMNs)
+		} else {
+			gummeis = slices.DeleteFunc(gummeis, func(id GUMMEI) bool { return !slices.Contains(o.PLMNs, id.PLMN) })
 		}
 
 		for _, id := range gummeis {

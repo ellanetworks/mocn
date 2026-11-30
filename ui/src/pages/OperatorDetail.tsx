@@ -417,6 +417,7 @@ function OperatorSections({
   editable: boolean;
   onRenamed: (name: string) => void;
 }) {
+  const auth = useAuth();
   const [editing, setEditing] = useState<Editing | null>(null);
   const close = () => setEditing(null);
   const edit = (next: Editing) =>
@@ -479,7 +480,7 @@ function OperatorSections({
             label: "PWS Operator",
             help: PWS_HELP,
             value: operator.pws_operator ? "Yes" : "No",
-            onEdit: edit({ type: "pws" }),
+            onEdit: auth.can("pws:update") ? edit({ type: "pws" }) : undefined,
           },
           {
             label: ENB_IDENTITY_LABEL,

@@ -1732,7 +1732,8 @@ components:
           type: boolean
           description: >-
             The operator whose core connects the common CBC. Its emergency warnings (PWS) are broadcast to every cell.
-            At most one operator is the PWS operator. Missing means false.
+            At most one operator is the PWS operator. Missing means false. Only an Admin can set it to true, or change it
+            on an update.
         plmns:
           type: array
           minItems: 1
@@ -1803,7 +1804,9 @@ components:
           type: array
           minItems: 1
           uniqueItems: true
-          description: IPv4 or IPv6 addresses, returned in canonical form.
+          description: >-
+            IPv4 or IPv6 unicast addresses that are not unspecified, link-local or the IPv4 broadcast address, returned
+            in canonical form.
           items:
             type: string
             anyOf:
@@ -1867,7 +1870,9 @@ components:
           type: array
           minItems: 1
           uniqueItems: true
-          description: IPv4 or IPv6 addresses, returned in canonical form.
+          description: >-
+            IPv4 or IPv6 unicast addresses that are not unspecified, link-local or the IPv4 broadcast address, returned
+            in canonical form.
           items:
             type: string
             anyOf:

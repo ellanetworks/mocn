@@ -113,6 +113,10 @@ func securityHeaders(cfg Config, next http.Handler) http.Handler {
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "no-referrer")
 
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			h.Set("Cache-Control", "no-store")
+		}
+
 		if cfg.SecureCookie {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
 		}

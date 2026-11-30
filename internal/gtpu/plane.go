@@ -2,11 +2,12 @@ package gtpu
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
-	"math/rand/v2"
 	"net/netip"
 	"os"
 	"slices"
@@ -41,7 +42,6 @@ func (s Side) label() string {
 }
 
 const (
-	teidMask          = 1<<28 - 1
 	ranLeg            = 0
 	defaultQuarantine = 10 * time.Second
 	maxTunnels        = 1 << 20
@@ -169,7 +169,7 @@ func New(cfg Config) *Plane {
 	}
 
 	if cfg.Rand == nil {
-		cfg.Rand = rand.Uint32
+		cfg.Rand = randomTEID
 	}
 
 	if cfg.Host == nil {
@@ -704,7 +704,7 @@ func (p *Plane) legOf(s Side, operator int64) (uint8, bool) {
 
 func (p *Plane) allocLocked() (uint32, error) {
 	for range 64 {
-		teid := p.cfg.Rand() & teidMask
+		teid := p.cfg.Rand()
 		if teid == 0 {
 			continue
 		}
@@ -723,6 +723,14 @@ func (p *Plane) allocLocked() (uint32, error) {
 	}
 
 	return 0, ErrNoTEID
+}
+
+func randomTEID() uint32 {
+	var b [4]byte
+
+	_, _ = rand.Read(b[:])
+
+	return binary.BigEndian.Uint32(b[:])
 }
 
 func (p *Plane) pathLocked(k pathKey) (uint32, error) {

@@ -390,7 +390,7 @@ func TestOverloadRelayedToTheOperatorsRadios(t *testing.T) {
 # TYPE ellamocn_core_overloaded gauge
 ellamocn_core_overloaded{interface="s1",operator="A"} 1
 ellamocn_core_overloaded{interface="s1",operator="B"} 0
-# HELP ellamocn_overload_messages_total OVERLOAD START and OVERLOAD STOP messages received from MMEs and AMFs, by interface (s1, ng), procedure (overload_start, overload_stop) and result (relayed: sent to the radios that broadcast one of the operator's PLMNs, including the replay of an ongoing OVERLOAD START to a radio after its S1 or NG Setup; no_radio: no such radio is up; ignored: OVERLOAD STOP for GUMMEIs or GUAMIs with no ongoing overload action; invalid: undecodable or with an invalid GUMMEI or GUAMI).
+# HELP ellamocn_overload_messages_total OVERLOAD START and OVERLOAD STOP messages received from MMEs and AMFs, by interface (s1, ng), procedure (overload_start, overload_stop) and result (relayed: sent to the radios that broadcast one of the operator's PLMNs, including the replay of an ongoing OVERLOAD START to a radio after its S1 or NG Setup; no_radio: no such radio is up; ignored: OVERLOAD STOP for GUMMEIs or GUAMIs with no ongoing overload action; invalid: undecodable, with an invalid GUMMEI or GUAMI, or with none of the operator's PLMNs).
 # TYPE ellamocn_overload_messages_total counter
 ellamocn_overload_messages_total{interface="s1",procedure="overload_start",result="invalid"} 0
 ellamocn_overload_messages_total{interface="s1",procedure="overload_start",result="no_radio"} 0
@@ -609,4 +609,31 @@ func TestOverloadStoppedWhenTheOperatorIsDeleted(t *testing.T) {
 			break
 		}
 	}
+}
+
+func TestOverloadStartKeepsOnlyTheOperatorsGUMMEIs(t *testing.T) {
+	t.Parallel()
+
+	skipWithoutSCTP(t)
+
+	x := startTwoOperators(t, "127.0.0.132", "127.0.0.133")
+
+	foreign := s1ap.GUMMEI{PLMNIdentity: plmnID(t, "002", "002"), MMEGroupID: s1ap.MMEGroupID{0, 1}, MMECode: 1}
+
+	x.mmeA.Send(t, &s1ap.OverloadStart{
+		OverloadResponse: s1ap.OverloadResponse{OverloadAction: s1ap.Ptr(s1ap.OverloadActionRejectRRCCRSignalling)},
+		GUMMEIList:       []s1ap.GUMMEI{foreign, gummei(t, 1)},
+	})
+
+	start := expect(t, x.enbAB, "initiating", s1ap.ProcOverloadStart, s1ap.ParseOverloadStart)
+	if !reflect.DeepEqual(start.GUMMEIList, []s1ap.GUMMEI{gummei(t, 1)}) {
+		t.Fatalf("Overload Start GUMMEI List = %+v, want only operator A's", start.GUMMEIList)
+	}
+
+	x.mmeA.Send(t, &s1ap.OverloadStart{
+		OverloadResponse: s1ap.OverloadResponse{OverloadAction: s1ap.Ptr(s1ap.OverloadActionRejectRRCCRSignalling)},
+		GUMMEIList:       []s1ap.GUMMEI{foreign},
+	})
+	x.enbAB.Quiet(t, 200*time.Millisecond)
+	x.enbB.Quiet(t, 0)
 }

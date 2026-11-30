@@ -35,6 +35,7 @@ const (
 	resultNoReturnAddress = "no_return_address"
 	resultMalformed       = "malformed"
 	resultSent            = "sent"
+	resultWrongSender     = "wrong_sender"
 )
 
 var (
@@ -51,7 +52,7 @@ var (
 	}
 
 	errorIndicationResults = map[string][]string{
-		originReceived:  {resultTranslated, resultNoTunnel, resultNoReturnAddress, resultMalformed},
+		originReceived:  {resultTranslated, resultNoTunnel, resultNoReturnAddress, resultMalformed, resultWrongSender},
 		originGenerated: {resultSent},
 	}
 
@@ -170,8 +171,8 @@ var (
 	errorIndsDesc = prometheus.NewDesc("ellamocn_user_plane_error_indications_total",
 		"GTP-U Error Indications, by origin and result. origin=received: from a peer; result translated (sent "+
 			"to the other side of the matching tunnels), no_tunnel (no matching tunnel), no_return_address (no "+
-			"address known for the other side), malformed. origin=generated: by Ella MOCN, for a G-PDU to an unknown "+
-			"TEID other than 0; result sent.",
+			"address known for the other side), malformed, wrong_sender (not sent from the GTP-U Peer Address it "+
+			"names). origin=generated: by Ella MOCN, for a G-PDU to an unknown TEID other than 0; result sent.",
 		[]string{"origin", "result"}, nil)
 	peerUpDesc = prometheus.NewDesc("ellamocn_user_plane_peer_up",
 		"Whether a GTP-U peer answers Echo Requests, by operator, side (radio, core) and peer address: 0 once 3 "+
