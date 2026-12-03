@@ -10,7 +10,7 @@ require (
 	github.com/ellanetworks/core/s1ap v0.0.0-20261116132157-d3610fa894ba
 	github.com/ellanetworks/core/sctp v0.0.0-20261116132157-d3610fa894ba
 	github.com/go-jose/go-jose/v4 v4.1.9
-	github.com/golang-jwt/jwt/v5 v5.3.1
+	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/mattn/go-sqlite3 v1.14.53
 	github.com/prometheus/client_golang v1.25.0
 	github.com/prometheus/client_model v0.6.3
