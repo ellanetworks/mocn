@@ -13,6 +13,12 @@ RUN go mod download
 COPY . .
 COPY --from=ui /src/ui/dist ./ui/dist
 RUN go build -o /mocn -ldflags "-s -w -X github.com/ellanetworks/mocn/version.GitCommit=${GIT_COMMIT}" ./cmd/mocn
+RUN ./ci/third-party-notices.sh /THIRD_PARTY_NOTICES
+
+FROM registry.access.redhat.com/ubi10/ubi AS strongswan
+RUN dnf -y install gcc make bzip2 pkgconf-pkg-config openssl-devel libcurl-devel openldap-devel && dnf clean all
+COPY ipsec /src/ipsec
+RUN /src/ipsec/build.sh /strongswan
 
 FROM registry.access.redhat.com/ubi10/ubi-minimal
 
@@ -31,6 +37,9 @@ LABEL name="ella-mocn" \
       url="https://docs.ellanetworks.com/mocn/"
 
 COPY LICENSE /licenses/
+COPY --from=build /THIRD_PARTY_NOTICES /licenses/
+RUN microdnf -y install openldap && microdnf clean all
+COPY --from=strongswan /strongswan/ /
 COPY --from=build /mocn /usr/bin/mocn
 
 ENTRYPOINT ["/usr/bin/mocn"]

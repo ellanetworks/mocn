@@ -1,9 +1,11 @@
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import {
   Box,
   Card,
+  type CardProps,
   CardActionArea,
-  Chip,
+  CardContent,
+  CardHeader,
   Skeleton,
   Table,
   TableBody,
@@ -18,12 +20,12 @@ import Grid from "@mui/material/Grid";
 import { useQuery } from "@tanstack/react-query";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 import PageHeader from "@/components/PageHeader";
-import StateChip from "@/components/StateChip";
 import { getMetrics, type Sample, sumOf } from "@/queries/metrics";
 import {
   type CoreNode,
   listOperators,
   type Operator,
+  type UserPlaneState,
   type UserPlaneStatus,
 } from "@/queries/operators";
 import { getStatus } from "@/queries/status";
@@ -63,82 +65,140 @@ export const formatUptime = (seconds: number): string => {
 
 const tabular = { fontVariantNumeric: "tabular-nums" };
 
-const useNow = (ms: number) => {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(id);
-  }, [ms]);
-  return now;
-};
-
 const failedToLoad = (q: { error: Error | null; data: unknown }) =>
   !!q.error && q.data === undefined;
 
 const count = (n: number | undefined) =>
   n === undefined ? "N/A" : nf.format(n);
 
-interface TileProps {
+const headerSx = {
+  backgroundColor: "backgroundSubtle",
+  borderTopLeftRadius: 8,
+  borderTopRightRadius: 8,
+  "& .MuiCardHeader-title": { fontWeight: 600, fontSize: "1rem" },
+  "& .MuiCardHeader-action": { alignSelf: "center", m: 0 },
+};
+
+const titleLinkSx = {
+  textDecoration: "none",
+  color: "inherit",
+  "&:hover": { textDecoration: "underline" },
+};
+
+interface PanelProps extends Omit<CardProps, "title"> {
   title: string;
-  hint: string;
-  value?: ReactNode;
-  detail?: ReactNode;
   to?: string;
   loading?: boolean;
   error?: boolean;
+  minHeight?: number;
+  alignTop?: boolean;
+  children?: ReactNode;
 }
 
-function Tile({ title, hint, value, detail, to, loading, error }: TileProps) {
-  const body = (
-    <Box sx={{ p: 2, height: "100%" }}>
-      <Typography
-        variant="subtitle2"
-        component="h3"
-        color="textSecondary"
-        sx={{ fontWeight: 600 }}
+function Panel({
+  title,
+  to,
+  loading,
+  error,
+  minHeight = 104,
+  alignTop,
+  children,
+  ...cardProps
+}: PanelProps) {
+  return (
+    <Card
+      {...cardProps}
+      sx={{
+        height: "100%",
+        display: "flex",
+        flexDirection: "column",
+        borderRadius: 3,
+        boxShadow: 2,
+      }}
+    >
+      <CardHeader
+        title={
+          to ? (
+            <Box component={RouterLink} to={to} sx={titleLinkSx}>
+              {title}
+            </Box>
+          ) : (
+            title
+          )
+        }
+        slotProps={{ title: { component: "h3" } }}
+        sx={headerSx}
+      />
+      <CardContent
+        sx={{
+          flexGrow: 1,
+          display: "flex",
+          alignItems: alignTop ? "flex-start" : "center",
+          justifyContent: alignTop ? "flex-start" : "center",
+          minHeight,
+        }}
       >
-        {title}
-      </Typography>
-      {loading ? (
-        <Skeleton variant="rounded" width={96} height={40} />
-      ) : error ? (
-        <Typography variant="body2" color="error">
-          Failed to load data.
-        </Typography>
-      ) : (
-        <>
-          <Typography variant="h4" sx={{ ...tabular, lineHeight: 1.2 }}>
-            {value}
+        {loading ? (
+          <Skeleton
+            variant="rounded"
+            width={alignTop ? "100%" : 120}
+            height={alignTop ? minHeight - 32 : 40}
+          />
+        ) : error ? (
+          <Typography variant="body2" color="error">
+            Failed to load data.
           </Typography>
-          {detail && (
-            <Typography variant="body2" color="textSecondary">
-              {detail}
-            </Typography>
-          )}
-        </>
+        ) : (
+          children
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+interface KpiCardProps {
+  title: string;
+  hint: string;
+  value?: string;
+  detail?: string;
+  loading?: boolean;
+  error?: boolean;
+  to?: string;
+}
+
+function KpiCard({ title, hint, value, detail, to, ...state }: KpiCardProps) {
+  const content = (
+    <Box sx={{ textAlign: "center" }}>
+      <Typography variant="h4">{value}</Typography>
+      {detail && (
+        <Typography variant="body2" color="textSecondary">
+          {detail}
+        </Typography>
       )}
     </Box>
   );
 
+  if (to) {
+    return (
+      <Tooltip title={hint} arrow describeChild>
+        <CardActionArea
+          component={RouterLink}
+          to={to}
+          sx={{ height: "100%", borderRadius: 3 }}
+        >
+          <Panel title={title} {...state}>
+            {content}
+          </Panel>
+        </CardActionArea>
+      </Tooltip>
+    );
+  }
+
   return (
     <Tooltip title={hint} arrow describeChild>
-      <Card
-        variant="outlined"
-        sx={{ height: "100%", borderRadius: 2 }}
-        tabIndex={to ? -1 : 0}
-      >
-        {to ? (
-          <CardActionArea
-            component={RouterLink}
-            to={to}
-            sx={{ height: "100%" }}
-          >
-            {body}
-          </CardActionArea>
-        ) : (
-          body
-        )}
-      </Card>
+      <Panel title={title} tabIndex={0} {...state}>
+        {content}
+      </Panel>
     </Tooltip>
   );
 }
@@ -153,11 +213,13 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <Box component="section" aria-label={title} sx={{ mt: first ? 0 : 4 }}>
-      <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>
+    <Box component="section" aria-label={title}>
+      <Typography variant="h5" component="h2" sx={{ mt: first ? 0 : 3, mb: 2 }}>
         {title}
       </Typography>
-      {children}
+      <Grid container spacing={4} sx={{ alignItems: "stretch" }}>
+        {children}
+      </Grid>
     </Box>
   );
 }
@@ -195,28 +257,46 @@ const operatorFigures = (
         sumOf(samples, "ellamocn_ue_connections", { operator: o.name }) ?? 0,
     }));
 
-function UpChip({ figures }: { figures: UpCount }) {
+function UpText({ figures }: { figures: UpCount }) {
   if (figures.total === 0) {
     return (
-      <Typography variant="body2" color="textSecondary">
+      <Box component="span" sx={{ color: "text.secondary" }}>
         None
-      </Typography>
+      </Box>
     );
   }
   const color =
     figures.up === figures.total
-      ? "success"
+      ? undefined
       : figures.up === 0
-        ? "error"
-        : "warning";
+        ? "error.main"
+        : "warning.main";
   return (
-    <Chip
-      size="small"
-      variant="outlined"
-      color={color}
-      label={`${figures.up} / ${figures.total} up`}
-      sx={tabular}
-    />
+    <Box component="span" sx={{ ...tabular, color }}>
+      {`${figures.up} / ${figures.total} up`}
+    </Box>
+  );
+}
+
+const USER_PLANE_TEXT: Record<
+  UserPlaneState,
+  { label: string; color?: string }
+> = {
+  ready: { label: "Ready" },
+  unavailable: { label: "Unavailable", color: "error.main" },
+  off: { label: "Off", color: "text.secondary" },
+};
+
+function UserPlaneText({ status }: { status: UserPlaneStatus }) {
+  const { label, color } = USER_PLANE_TEXT[status.state] ?? {
+    label: status.state,
+  };
+  return (
+    <Tooltip title={userPlaneHint(status)} arrow describeChild>
+      <Box component="span" tabIndex={0} sx={{ color }}>
+        {label}
+      </Box>
+    </Tooltip>
   );
 }
 
@@ -226,11 +306,7 @@ const userPlaneHint = (status: UserPlaneStatus) => {
   return `${USER_PLANE_REASONS[status.reason] ?? status.reason}. ${since}`;
 };
 
-const headSx = {
-  fontWeight: 600,
-  whiteSpace: "nowrap",
-  color: "text.secondary",
-};
+const headSx = { fontWeight: 600, whiteSpace: "nowrap" };
 
 const upTotal = ({ up, total }: UpCount) =>
   `${nf.format(up)} / ${nf.format(total)} up`;
@@ -240,7 +316,7 @@ function OperatorsTable({ operators }: { operators: OperatorFigures[] }) {
 
   if (operators.length === 0) {
     return (
-      <Typography variant="body2" color="textSecondary" sx={{ p: 2 }}>
+      <Typography variant="body2" color="textSecondary">
         No operators.
       </Typography>
     );
@@ -290,38 +366,25 @@ function OperatorsTable({ operators }: { operators: OperatorFigures[] }) {
                   component={RouterLink}
                   to={operatorPath(o.name)}
                   onClick={(e) => e.stopPropagation()}
-                  sx={{
-                    color: "text.primary",
-                    fontWeight: 600,
-                    textDecoration: "none",
-                    "&:hover, &:focus-visible": { textDecoration: "underline" },
-                  }}
                 >
                   {o.name}
                 </Box>
               </TableCell>
               <TableCell>
-                <UpChip figures={o.mme} />
+                <UpText figures={o.mme} />
               </TableCell>
               <TableCell>
-                <UpChip figures={o.amf} />
+                <UpText figures={o.amf} />
               </TableCell>
               <TableCell>
-                {o.userPlane ? (
-                  <StateChip
-                    state={o.userPlane.state}
-                    hint={userPlaneHint(o.userPlane)}
-                  />
-                ) : (
-                  "N/A"
-                )}
+                {o.userPlane ? <UserPlaneText status={o.userPlane} /> : "N/A"}
               </TableCell>
               <TableCell align="right" sx={tabular}>
                 {nf.format(o.ueConnections)}
               </TableCell>
             </TableRow>
           ))}
-          <TableRow sx={{ "& td": { borderBottom: 0, fontWeight: 600 } }}>
+          <TableRow sx={{ "& td": { fontWeight: 600 } }}>
             <TableCell>Total</TableCell>
             <TableCell sx={tabular}>{upTotal(total.mme)}</TableCell>
             <TableCell sx={tabular}>{upTotal(total.amf)}</TableCell>
@@ -347,16 +410,15 @@ function SystemItem({
 }) {
   return (
     <Tooltip title={hint} arrow describeChild>
-      <Grid size={{ xs: 6, sm: 4, md: 2 }} tabIndex={0}>
-        <Typography
-          component="dt"
-          variant="caption"
-          color="textSecondary"
-          sx={{ fontWeight: 600 }}
-        >
+      <Grid size={{ xs: 6, sm: 4, md: "grow" }} tabIndex={0}>
+        <Typography component="dt" variant="body2" color="textSecondary">
           {label}
         </Typography>
-        <Typography component="dd" sx={{ m: 0, ...tabular }}>
+        <Typography
+          component="dd"
+          variant="body1"
+          sx={{ m: 0, overflowWrap: "anywhere" }}
+        >
           {children}
         </Typography>
       </Grid>
@@ -364,11 +426,9 @@ function SystemItem({
   );
 }
 
-const TILE = { xs: 12, sm: 4 };
+const TILE = { xs: 12, sm: "grow" } as const;
 
 export default function Dashboard() {
-  const now = useNow(1000);
-
   const metrics = useQuery({
     queryKey: ["metrics"],
     queryFn: getMetrics,
@@ -425,118 +485,122 @@ export default function Dashboard() {
       <PageHeader id="dashboard-title" title="Dashboard" />
 
       <Section title="Overview" first>
-        <Grid container spacing={2}>
-          <Grid size={TILE}>
-            <Tile
-              title="Radios"
-              hint="4G and 5G radios connected to Ella MOCN and ready (S1 Setup or NG Setup done). Radios whose setup Ella MOCN refused are counted apart."
-              to="/radios"
-              loading={metricsLoading}
-              error={metricsFailed}
-              value={count(radios)}
-              detail={
-                refusedRadios
-                  ? `${nf.format(refusedRadios)} setup failed`
-                  : undefined
-              }
-            />
-          </Grid>
-          <Grid size={TILE}>
-            <Tile
-              title="Operators"
-              hint="Operators configured in Ella MOCN."
-              to="/operators"
-              loading={operatorList.isPending}
-              error={failedToLoad(operatorList)}
-              value={count(operatorList.data?.length)}
-            />
-          </Grid>
-          <Grid size={TILE}>
-            <Tile
-              title="UE Connections"
-              hint="Devices connected through Ella MOCN, across every operator: one per active phone, over 4G (S1) or 5G (NG)."
-              loading={metricsLoading}
-              error={metricsFailed}
-              value={count(ueConnections)}
-            />
-          </Grid>
+        <Grid size={TILE}>
+          <KpiCard
+            title="Radios"
+            hint="4G and 5G radios connected to Ella MOCN and ready (S1 Setup or NG Setup done). Radios whose setup Ella MOCN refused are counted apart."
+            to="/radios"
+            loading={metricsLoading}
+            error={metricsFailed}
+            value={count(radios)}
+            detail={
+              refusedRadios
+                ? `${nf.format(refusedRadios)} setup failed`
+                : undefined
+            }
+          />
+        </Grid>
+        <Grid size={TILE}>
+          <KpiCard
+            title="Operators"
+            hint="Operators configured in Ella MOCN."
+            to="/operators"
+            loading={operatorList.isPending}
+            error={failedToLoad(operatorList)}
+            value={count(operatorList.data?.length)}
+          />
+        </Grid>
+        <Grid size={TILE}>
+          <KpiCard
+            title="UE Connections"
+            hint="Devices connected through Ella MOCN, across every operator: one per active phone, over 4G (S1) or 5G (NG)."
+            loading={metricsLoading}
+            error={metricsFailed}
+            value={count(ueConnections)}
+          />
         </Grid>
       </Section>
 
       <Section title="Operators">
-        <Card variant="outlined" sx={{ borderRadius: 2 }}>
-          {operatorList.isPending ? (
-            <Skeleton variant="rounded" height={120} sx={{ m: 2 }} />
-          ) : failedToLoad(operatorList) ? (
-            <Typography variant="body2" color="error" sx={{ p: 2 }}>
-              Failed to load data.
-            </Typography>
-          ) : (
+        <Grid size={12}>
+          <Panel
+            title="Core Network Nodes and UE Connections"
+            to="/operators"
+            loading={operatorList.isPending}
+            error={failedToLoad(operatorList)}
+            alignTop
+          >
             <OperatorsTable operators={operators} />
-          )}
-        </Card>
+          </Panel>
+        </Grid>
       </Section>
 
       <Section title="System">
-        <Card variant="outlined" sx={{ borderRadius: 2, p: 2 }}>
-          {metricsLoading ? (
-            <Skeleton variant="rounded" height={40} />
-          ) : metricsFailed ? (
-            <Typography variant="body2" color="error">
-              Failed to load data.
-            </Typography>
-          ) : (
-            <Grid container spacing={2} component="dl" sx={{ m: 0 }}>
-              <SystemItem label="Version" hint="Version of Ella MOCN.">
-                {status.data?.version ?? "N/A"}
-              </SystemItem>
-              <SystemItem
-                label="Uptime"
-                hint={
-                  startedAt === undefined
-                    ? "Time since the MOCN process was started."
-                    : `Started ${formatDateTime(new Date(startedAt * 1000).toISOString())}.`
-                }
-              >
-                {startedAt === undefined
-                  ? "N/A"
-                  : formatUptime(now / 1000 - startedAt)}
-              </SystemItem>
-              <SystemItem
-                label="Process Memory"
-                hint="RAM used by the MOCN process (resident set size): what the operating system and a container memory limit count."
-              >
-                {memory === undefined ? "N/A" : formatBytes(memory)}
-              </SystemItem>
-              <SystemItem
-                label="Database Size"
-                hint="Size of the database on disk, its write-ahead log included."
-              >
-                {database === undefined ? "N/A" : formatBytes(database)}
-              </SystemItem>
-              <SystemItem
-                label="User-Plane Aggregation"
-                hint="Whether Ella MOCN can relay operators' user traffic (ran.user_plane.enabled in the configuration file). Each operator then turns it on or off."
-              >
-                {aggregation === undefined ? "N/A" : aggregation ? "On" : "Off"}
-              </SystemItem>
-              <SystemItem
-                label="Datapath Memory"
-                hint="Kernel memory held by the eBPF tables of the user-plane datapath, and how full the fullest table is. Off: user-plane aggregation is off, so the datapath is not loaded."
-              >
-                {aggregation === false
-                  ? "Off"
-                  : datapathMemory === undefined
+        <Grid size={12}>
+          <Card sx={{ borderRadius: 3, boxShadow: 2, p: 2 }}>
+            {metricsLoading ? (
+              <Skeleton variant="rounded" height={40} />
+            ) : metricsFailed ? (
+              <Typography variant="body2" color="error">
+                Failed to load data.
+              </Typography>
+            ) : (
+              <Grid container spacing={2} component="dl" sx={{ m: 0 }}>
+                <SystemItem label="Version" hint="Version of Ella MOCN.">
+                  {status.data?.version ?? "N/A"}
+                </SystemItem>
+                <SystemItem
+                  label="Uptime"
+                  hint={
+                    startedAt === undefined
+                      ? "Time since the MOCN process was started."
+                      : `Started ${formatDateTime(new Date(startedAt * 1000).toISOString())}.`
+                  }
+                >
+                  {startedAt === undefined
                     ? "N/A"
-                    : `${formatBytes(datapathMemory)}${
-                        fullest === undefined
-                          ? ""
-                          : ` · ${Math.round(fullest * 100)}% full`
-                      }`}
-              </SystemItem>
-            </Grid>
-          )}
-        </Card>
+                    : formatUptime(metrics.dataUpdatedAt / 1000 - startedAt)}
+                </SystemItem>
+                <SystemItem
+                  label="Process Memory"
+                  hint="RAM used by the MOCN process (resident set size): what the operating system and a container memory limit count."
+                >
+                  {memory === undefined ? "N/A" : formatBytes(memory)}
+                </SystemItem>
+                <SystemItem
+                  label="Database Size"
+                  hint="Size of the database on disk, its write-ahead log included."
+                >
+                  {database === undefined ? "N/A" : formatBytes(database)}
+                </SystemItem>
+                <SystemItem
+                  label="User-Plane Aggregation"
+                  hint="Whether Ella MOCN can relay operators' user traffic (ran.user_plane.enabled in the configuration file). Each operator then turns it on or off."
+                >
+                  {aggregation === undefined
+                    ? "N/A"
+                    : aggregation
+                      ? "On"
+                      : "Off"}
+                </SystemItem>
+                <SystemItem
+                  label="Datapath Memory"
+                  hint="Kernel memory held by the eBPF tables of the user-plane datapath, and how full the fullest table is. Off: user-plane aggregation is off, so the datapath is not loaded."
+                >
+                  {aggregation === false
+                    ? "Off"
+                    : datapathMemory === undefined
+                      ? "N/A"
+                      : `${formatBytes(datapathMemory)}${
+                          fullest === undefined
+                            ? ""
+                            : ` · ${Math.round(fullest * 100)}% full`
+                        }`}
+                </SystemItem>
+              </Grid>
+            )}
+          </Card>
+        </Grid>
       </Section>
     </Box>
   );

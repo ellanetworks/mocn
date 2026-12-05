@@ -16,6 +16,12 @@ services:
     command: mocn --config /mocn.yaml
     startup: enabled
     on-failure: restart
+  charon:
+    override: replace
+    summary: strongSwan IKE daemon for Ella MOCN's IPsec tunnels to operators.
+    command: /usr/lib/ipsec/charon
+    startup: disabled
+    on-failure: restart
 
 parts:
   mocn:
@@ -35,6 +41,29 @@ parts:
       npm run build --prefix ui
       REVISION=`git rev-parse HEAD`
       go build -v -o ${CRAFT_PART_INSTALL}/bin/mocn -ldflags "-s -w -X github.com/ellanetworks/mocn/version.GitCommit=${REVISION}" ./cmd/mocn
+      install -D -m 0644 LICENSE ${CRAFT_PART_INSTALL}/usr/share/doc/ella-mocn/LICENSE
+      ./ci/third-party-notices.sh ${CRAFT_PART_INSTALL}/usr/share/doc/ella-mocn/THIRD_PARTY_NOTICES
+      install -D -m 0644 /usr/share/common-licenses/GPL-3 ${CRAFT_PART_INSTALL}/usr/share/doc/pebble/LICENSE
+
+  charon:
+    plugin: nil
+    source: ipsec
+    build-packages:
+      - bzip2
+      - curl
+      - gcc
+      - make
+      - pkg-config
+      - libssl-dev
+      - libcurl4-openssl-dev
+      - libldap-dev
+    stage-packages:
+      - libssl3t64
+      - libcurl4t64
+      - libldap2
+    override-build: |
+      craftctl default
+      ./build.sh ${CRAFT_PART_INSTALL}
 
   mocn-release-data:
     plugin: nil

@@ -62,6 +62,7 @@ jobs:
           name="ella-mocn-linux-${ARCH}"
           mkdir -p "dist/${name}"
           cp mocn LICENSE mocn.yaml "dist/${name}/"
+          ./ci/third-party-notices.sh "dist/${name}/THIRD_PARTY_NOTICES"
           tar -C dist -czf "${name}.tar.gz" "${name}"
           echo "name=${name}" >> "$GITHUB_OUTPUT"
 

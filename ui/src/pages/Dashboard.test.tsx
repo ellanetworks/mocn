@@ -188,7 +188,7 @@ describe("Dashboard", () => {
     const radios = await findTile("Radios");
     expect(await within(radios).findByText("2")).toBeVisible();
     expect(within(radios).queryByText(/setup failed/)).not.toBeInTheDocument();
-    expect(radios.querySelector("a")).toHaveAttribute("href", "/radios");
+    expect(radios.closest("a")).toHaveAttribute("href", "/radios");
   });
 
   it("counts the radios whose setup failed apart from the radios up", async () => {
@@ -255,7 +255,7 @@ ellamocn_radio_associations{interface="ng",state="up"} 0
 
     const card = await findTile("Operators");
     expect(await within(card).findByText("4")).toBeVisible();
-    expect(card.querySelector("a")).toHaveAttribute("href", "/operators");
+    expect(card.closest("a")).toHaveAttribute("href", "/operators");
   });
 
   it("says when there are no operators", async () => {
