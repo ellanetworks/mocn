@@ -44,6 +44,8 @@ parts:
       npm run build --prefix ui
       REVISION=`git rev-parse HEAD`
       go build -v -o ${CRAFT_PART_INSTALL}/bin/mocn -ldflags "-s -w -X github.com/ellanetworks/mocn/version.GitCommit=${REVISION}" ./cmd/mocn
+      install -m 0644 LICENSE ${CRAFT_PART_INSTALL}/LICENSE
+      ./ci/third-party-notices.sh ${CRAFT_PART_INSTALL}/THIRD_PARTY_NOTICES
 
   config:
     plugin: dump

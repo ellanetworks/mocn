@@ -30,6 +30,21 @@ jobs:
           sudo rockcraft.skopeo --insecure-policy copy oci-archive:"${rock_file}" docker-daemon:ella-mocn:latest
           docker save -o ellamocn_latest-${{ matrix.arch }}.tar ella-mocn:latest
 
+      - name: Check that charon answers on its vici socket
+        run: |
+          docker run -d --name charon --cap-add NET_ADMIN --entrypoint /usr/lib/ipsec/charon ella-mocn:latest
+          for _ in $(seq 30); do
+            if docker exec charon /usr/sbin/swanctl --stats > stats.txt 2>&1; then
+              grep 'loaded plugins' stats.txt
+              grep -q ' vici' stats.txt
+              docker rm -f charon
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs charon
+          exit 1
+
       - name: Upload container image to GitHub Artifact
         uses: actions/upload-artifact@v7
         with:

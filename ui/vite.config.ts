@@ -2,12 +2,16 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
 import { dark, light } from "./src/utils/tokens";
+import { thirdPartyNotices } from "./licenses";
 
 const apiTarget = process.env.MOCN_API_PROXY_TARGET ?? "http://localhost:5030";
 
 export default defineConfig({
   plugins: [
     react(),
+    thirdPartyNotices([
+      path.resolve(import.meta.dirname, "public/fonts/OFL.txt"),
+    ]),
     {
       name: "ella-index-html",
       transformIndexHtml(html: string) {

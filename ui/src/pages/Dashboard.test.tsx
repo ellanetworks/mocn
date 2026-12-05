@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import Dashboard, { formatBytes } from "@/pages/Dashboard";
+import Dashboard, { formatBytes, formatUptime } from "@/pages/Dashboard";
 import type { UserPlaneStatus } from "@/queries/operators";
-import { renderWithClient, stubApi } from "@/test/render";
+import { json, renderWithClient, stubApi } from "@/test/render";
 
 const METRICS = `# HELP process_resident_memory_bytes Resident memory size in bytes.
 # TYPE process_resident_memory_bytes gauge
@@ -61,12 +61,29 @@ const USER_PLANES: Record<string, UserPlaneStatus> = {
   },
 };
 
+const node = (state: "up" | "connected" | "disconnected", addr: string) => ({
+  tnl_addresses: [addr],
+  status: { state, since: SINCE, ue_connections: 0 },
+});
+
+const NODES: Record<string, { mmes: unknown[]; amfs: unknown[] }> = {
+  A: {
+    mmes: [node("up", "10.0.0.1"), node("up", "10.0.0.2")],
+    amfs: [node("up", "10.0.0.3")],
+  },
+  B: {
+    mmes: [node("up", "10.0.1.1"), node("disconnected", "10.0.1.2")],
+    amfs: [],
+  },
+  C: { mmes: [], amfs: [] },
+  D: { mmes: [], amfs: [node("connected", "10.0.3.1")] },
+};
+
 const OPERATORS = ["D", "A", "B", "C"].map((name) => ({
   name,
   pws_operator: false,
   plmns: [],
-  mmes: [],
-  amfs: [],
+  ...NODES[name],
   user_plane: {
     aggregation: USER_PLANES[name].state !== "off",
     status: USER_PLANES[name],
@@ -110,50 +127,48 @@ const renderDashboard = () =>
     </MemoryRouter>,
   );
 
-const findPanel = async (title: string) =>
+const findTile = async (title: string) =>
   (await screen.findByRole("heading", { level: 3, name: title })).closest(
     ".MuiCard-root",
   ) as HTMLElement;
 
+const systemValue = async (label: string) => {
+  const system = await screen.findByRole("region", { name: "System" });
+  const dt = await within(system).findByText(label, { selector: "dt" });
+  return dt.nextElementSibling?.textContent;
+};
+
 describe("Dashboard", () => {
+  const ok = () => new Response(METRICS, { status: 200 });
+
   it("shows the system figures from the metrics", async () => {
-    serve(() => new Response(METRICS, { status: 200 }));
+    serve(ok);
     renderDashboard();
 
-    const memory = await findPanel("Process Memory");
-    expect(await within(memory).findByText("64 MiB")).toBeVisible();
-    expect(
-      within(await findPanel("Database Size")).getByText("1.5 MiB"),
-    ).toBeVisible();
-    expect(within(await findPanel("Up Since")).getByText(/2023/)).toBeVisible();
-    expect(
-      await within(await findPanel("Datapath Memory")).findByText("1.5 MiB"),
-    ).toBeVisible();
+    expect(await systemValue("Process Memory")).toBe("64 MiB");
+    expect(await systemValue("Database Size")).toBe("1.5 MiB");
+    expect(await systemValue("Uptime")).toMatch(/^\d+ d \d+ h$/);
+    expect(await systemValue("Datapath Memory")).toBe("1.5 MiB");
+    expect(await systemValue("Version")).toBe("v0.0.1");
   });
 
   it("shows the datapath memory as off when user-plane aggregation is off", async () => {
-    serve(() => new Response(METRICS, { status: 200 }), undefined, false);
+    serve(ok, undefined, false);
     renderDashboard();
 
-    expect(
-      await within(await findPanel("Datapath Memory")).findByText("Off"),
-    ).toBeVisible();
-    expect(
-      await within(await findPanel("User-Plane Aggregation")).findByText("Off"),
-    ).toBeVisible();
+    expect(await systemValue("Datapath Memory")).toBe("Off");
+    expect(await systemValue("User-Plane Aggregation")).toBe("Off");
   });
 
   it("shows whether user-plane aggregation is on", async () => {
-    serve(() => new Response(METRICS, { status: 200 }));
+    serve(ok);
     renderDashboard();
 
-    expect(
-      await within(await findPanel("User-Plane Aggregation")).findByText("On"),
-    ).toBeVisible();
+    expect(await systemValue("User-Plane Aggregation")).toBe("On");
   });
 
   it("explains an unavailable operator user plane on hover", async () => {
-    serve(() => new Response(METRICS, { status: 200 }));
+    serve(ok);
     renderDashboard();
 
     const table = await screen.findByRole("table", { name: "Operators" });
@@ -167,10 +182,10 @@ describe("Dashboard", () => {
   });
 
   it("shows the radios with S1 Setup done and links to the radios", async () => {
-    serve(() => new Response(METRICS, { status: 200 }));
+    serve(ok);
     renderDashboard();
 
-    const radios = await findPanel("Radios");
+    const radios = await findTile("Radios");
     expect(await within(radios).findByText("2")).toBeVisible();
     expect(within(radios).queryByText(/setup failed/)).not.toBeInTheDocument();
     expect(radios.closest("a")).toHaveAttribute("href", "/radios");
@@ -191,22 +206,21 @@ ellamocn_radio_associations{interface="ng",state="up"} 0
     );
     renderDashboard();
 
-    const radios = await findPanel("Radios");
+    const radios = await findTile("Radios");
     expect(await within(radios).findByText("3")).toBeVisible();
     expect(within(radios).getByText("3 setup failed")).toBeVisible();
   });
 
   it("shows the UE connections across every operator", async () => {
-    serve(() => new Response(METRICS, { status: 200 }));
+    serve(ok);
     renderDashboard();
 
-    expect(
-      await within(await findPanel("UE Connections")).findByText("7"),
-    ).toBeVisible();
+    const tile = await findTile("UE Connections");
+    expect(await within(tile).findByText("7")).toBeVisible();
   });
 
-  it("lists the operators, sorted by name, with a total", async () => {
-    serve(() => new Response(METRICS, { status: 200 }));
+  it("lists the operators, sorted by name, with their core network nodes and a total", async () => {
+    serve(ok);
     renderDashboard();
 
     const table = await screen.findByRole("table", { name: "Operators" });
@@ -216,38 +230,32 @@ ellamocn_radio_associations{interface="ng",state="up"} 0
         Array.from(row.querySelectorAll("th, td"), (c) => c.textContent),
       );
     expect(rows).toEqual([
-      ["Operator", "User Plane", "Core Network Nodes Up", "UE Connections"],
-      ["A", "Ready", "2 / 3", "4"],
-      ["B", "Unavailable", "1 / 2", "3"],
-      ["C", "Off", "0 / 0", "0"],
-      ["D", "Unavailable", "0 / 0", "0"],
-      ["Total", "", "3 / 5", "7"],
+      [
+        "Operator",
+        "4G Core (MMEs)",
+        "5G Core (AMFs)",
+        "User Plane",
+        "UE Connections",
+      ],
+      ["A", "2 / 2 up", "1 / 1 up", "Ready", "4"],
+      ["B", "1 / 2 up", "None", "Unavailable", "3"],
+      ["C", "None", "None", "Off", "0"],
+      ["D", "None", "0 / 1 up", "Unavailable", "0"],
+      ["Total", "3 / 4 up", "1 / 2 up", "", "7"],
     ]);
     expect(within(table).getByRole("link", { name: "A" })).toHaveAttribute(
       "href",
       "/operators/A",
     );
-    expect(within(table).getByRole("link", { name: "C" })).toHaveAttribute(
-      "href",
-      "/operators/C",
-    );
-    expect(
-      within(
-        await findPanel("Core Network Nodes and UE Connections"),
-      ).getByRole("link", { name: "Core Network Nodes and UE Connections" }),
-    ).toHaveAttribute("href", "/operators");
   });
 
   it("counts the operators and links to them", async () => {
-    serve(() => new Response(METRICS, { status: 200 }));
+    serve(ok);
     renderDashboard();
 
-    const card = await findPanel("Operators");
+    const card = await findTile("Operators");
     expect(await within(card).findByText("4")).toBeVisible();
-    expect(card.closest("a") ?? within(card).getByRole("link")).toHaveAttribute(
-      "href",
-      "/operators",
-    );
+    expect(card.closest("a")).toHaveAttribute("href", "/operators");
   });
 
   it("says when there are no operators", async () => {
@@ -259,47 +267,38 @@ ellamocn_radio_associations{interface="s1",state="up"} 0
 `,
           { status: 200 },
         ),
-      () =>
-        new Response(JSON.stringify({ result: { items: [] } }), {
-          status: 200,
-        }),
+      () => json(200, { result: { items: [] } }),
     );
     renderDashboard();
 
-    const operators = await findPanel("Core Network Nodes and UE Connections");
-    expect(await within(operators).findByText("No operators.")).toBeVisible();
+    const operators = await screen.findByRole("region", { name: "Operators" });
+    expect(await within(operators).findByText(/^No operators\./)).toBeVisible();
     expect(within(operators).queryByRole("table")).not.toBeInTheDocument();
     expect(
-      within(await findPanel("UE Connections")).getByText("0"),
+      within(await findTile("UE Connections")).getByText("0"),
     ).toBeVisible();
   });
 
-  it("puts the operators table in the overview, before the system", async () => {
-    serve(() => new Response(METRICS, { status: 200 }));
+  it("orders the sections from overview to system", async () => {
+    serve(ok);
     renderDashboard();
 
     await screen.findByRole("region", { name: "Overview" });
     expect(
       screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
-    ).toEqual(["Overview", "System"]);
+    ).toEqual(["Overview", "Operators", "System"]);
     expect(
       within(screen.getByRole("region", { name: "Overview" }))
         .getAllByRole("heading", { level: 3 })
         .map((h) => h.textContent),
-    ).toEqual([
-      "Radios",
-      "Operators",
-      "UE Connections",
-      "User-Plane Aggregation",
-      "Core Network Nodes and UE Connections",
-    ]);
+    ).toEqual(["Radios", "Operators", "UE Connections"]);
   });
 
   it("explains the radios figure on hover", async () => {
-    serve(() => new Response(METRICS, { status: 200 }));
+    serve(ok);
     renderDashboard();
 
-    fireEvent.mouseOver(await findPanel("Radios"));
+    fireEvent.mouseOver(await findTile("Radios"));
     expect(
       await screen.findByRole("tooltip", {
         name: "4G and 5G radios connected to Ella MOCN and ready (S1 Setup or NG Setup done). Radios whose setup Ella MOCN refused are counted apart.",
@@ -308,10 +307,10 @@ ellamocn_radio_associations{interface="s1",state="up"} 0
   });
 
   it("says what the UE connections figure counts on hover", async () => {
-    serve(() => new Response(METRICS, { status: 200 }));
+    serve(ok);
     renderDashboard();
 
-    fireEvent.mouseOver(await findPanel("UE Connections"));
+    fireEvent.mouseOver(await findTile("UE Connections"));
     expect(
       await screen.findByRole("tooltip", {
         name: "Devices connected through Ella MOCN, across every operator: one per active phone, over 4G (S1) or 5G (NG).",
@@ -323,38 +322,22 @@ ellamocn_radio_associations{interface="s1",state="up"} 0
     serve(() => new Response("", { status: 200 }));
     renderDashboard();
 
-    const database = await findPanel("Database Size");
-    expect(await within(database).findByText("N/A")).toBeInTheDocument();
+    expect(await systemValue("Database Size")).toBe("N/A");
+    expect(await systemValue("Datapath Memory")).toBe("N/A");
+    expect(within(await findTile("Radios")).getByText("N/A")).toBeVisible();
     expect(
-      within(await findPanel("Datapath Memory")).getByText("N/A"),
-    ).toBeInTheDocument();
-    expect(
-      within(await findPanel("Radios")).getByText("N/A"),
-    ).toBeInTheDocument();
-    expect(
-      within(await findPanel("UE Connections")).getByText("N/A"),
-    ).toBeInTheDocument();
-    const operators = within(
-      await findPanel("Core Network Nodes and UE Connections"),
-    );
-    expect(
-      operators
-        .getAllByRole("row")
-        .map((row) =>
-          Array.from(row.querySelectorAll("th, td"), (c) => c.textContent),
-        )
-        .slice(1, 2),
-    ).toEqual([["A", "Ready", "0 / 0", "0"]]);
+      within(await findTile("UE Connections")).getByText("N/A"),
+    ).toBeVisible();
   });
 
   it("says when the metrics fail to load", async () => {
     serve(() => new Response("boom", { status: 500 }));
     renderDashboard();
 
-    const memory = await findPanel("Process Memory");
+    const system = await screen.findByRole("region", { name: "System" });
     expect(
-      await within(memory).findByText("Failed to load data."),
-    ).toBeInTheDocument();
+      await within(system).findByText("Failed to load data."),
+    ).toBeVisible();
   });
 });
 
@@ -367,5 +350,16 @@ describe("formatBytes", () => {
     [3 * 1024 ** 5, "3,072 TiB"],
   ])("formats %d as %s", (bytes, want) => {
     expect(formatBytes(bytes)).toBe(want);
+  });
+});
+
+describe("formatUptime", () => {
+  it.each([
+    [42, "42 s"],
+    [125, "2 min"],
+    [3 * 3600 + 120, "3 h 2 min"],
+    [2 * 86400 + 5 * 3600 + 59, "2 d 5 h"],
+  ])("formats %d s as %s", (seconds, want) => {
+    expect(formatUptime(seconds)).toBe(want);
   });
 });
