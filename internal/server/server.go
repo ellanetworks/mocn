@@ -20,6 +20,7 @@ import (
 	"github.com/ellanetworks/mocn/internal/metrics"
 	"github.com/ellanetworks/mocn/internal/ng"
 	"github.com/ellanetworks/mocn/internal/oidc"
+	"github.com/ellanetworks/mocn/internal/pki"
 	"github.com/ellanetworks/mocn/internal/s1"
 	"github.com/ellanetworks/mocn/internal/tracing"
 	"github.com/ellanetworks/mocn/version"
@@ -158,6 +159,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 			OIDCCookieKey:  func() []byte { return secrets.OIDCCookieKey },
 			Operators:      store,
 			RadioAllowlist: store,
+			Certificates:   database,
 			UserPlane:      cfg.UserPlane.Enabled,
 			Plane:          plane,
 			S1:             s1Gateway,
@@ -295,6 +297,19 @@ func newRegistry(database *db.DB, requests *api.RequestMetrics, gateways []prome
 	registry.MustRegister(database.Collectors()...)
 	registry.MustRegister(requests.Collectors()...)
 	registry.MustRegister(gateways...)
+	registry.MustRegister(pki.ExpiryCollector{Chains: func(ctx context.Context) (map[string]string, error) {
+		list, err := database.ListCertificates(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		chains := make(map[string]string, len(list))
+		for _, c := range list {
+			chains[c.Name] = c.Chain
+		}
+
+		return chains, nil
+	}})
 
 	return registry
 }

@@ -56,11 +56,13 @@ const (
 	permUpdatePWS       permission = "pws:update"
 
 	permUpdateRadioAllowlist permission = "radio:update"
+	permReadCertificates     permission = "certificate:read"
+	permUpdateCertificates   permission = "certificate:update"
 )
 
-var readPermissions = []permission{permReadOperators, permSelf}
+var readPermissions = []permission{permReadOperators, permReadCertificates, permSelf}
 
-var operatePermissions = []permission{permUpdateOperators, permUpdateRadioAllowlist}
+var operatePermissions = []permission{permUpdateOperators, permUpdateRadioAllowlist, permUpdateCertificates}
 
 var permissions = map[db.Role][]permission{
 	db.RoleAdmin:          slices.Concat(readPermissions, operatePermissions, []permission{permManageUsers, permReadProfiles, permReadOIDC, permUpdateOIDC, permUpdatePWS}),

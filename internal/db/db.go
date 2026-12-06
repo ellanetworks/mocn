@@ -215,6 +215,16 @@ var migrations = []string{
 		tac INTEGER NOT NULL CHECK (tac >= 0 AND tac < 1 << 24),
 		UNIQUE (radio_id, tac)
 	);`,
+	`CREATE TABLE certificates (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name TEXT NOT NULL UNIQUE CHECK (length(name) BETWEEN 1 AND 64),
+		origin TEXT NOT NULL CHECK (origin IN ('imported', 'generated')),
+		private_key BLOB NOT NULL CHECK (length(private_key) > 0),
+		chain TEXT CHECK (chain != ''),
+		csr TEXT CHECK (csr != ''),
+		CHECK (chain IS NOT NULL OR csr IS NOT NULL),
+		CHECK (origin = 'generated' OR csr IS NULL)
+	);`,
 }
 
 func Open(ctx context.Context, path string, opts ...Option) (*DB, error) {

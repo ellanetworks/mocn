@@ -42,6 +42,7 @@ func testConfig(t *testing.T, store *db.DB) api.Config {
 		OIDC:           testOIDC(t, store),
 		Operators:      store,
 		RadioAllowlist: store,
+		Certificates:   store,
 		UserPlane:      true,
 		JWTSecret:      func() []byte { return testJWTSecret },
 		OIDCCookieKey:  func() []byte { return []byte("fedcba9876543210fedcba9876543210") },

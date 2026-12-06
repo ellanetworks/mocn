@@ -30,6 +30,7 @@ type Config struct {
 	OIDCCookieKey  func() []byte
 	Operators      operatorStore
 	RadioAllowlist radioAllowlistStore
+	Certificates   certificateStore
 	UserPlane      bool
 	Plane          PlaneView
 	S1             S1View
@@ -171,6 +172,12 @@ func routes(cfg Config, a *auth) []route {
 		{"GET /api/v1/radio-allowlist/{ref}", permReadOperators, getAllowedRadio(cfg)},
 		{"PUT /api/v1/radio-allowlist/{ref}", permUpdateRadioAllowlist, updateAllowedRadio(a)},
 		{"DELETE /api/v1/radio-allowlist/{ref}", permUpdateRadioAllowlist, deleteAllowedRadio(a)},
+
+		{"GET /api/v1/certificates", permReadCertificates, listCertificates(cfg)},
+		{"POST /api/v1/certificates", permUpdateCertificates, createCertificate(a)},
+		{"GET /api/v1/certificates/{name}", permReadCertificates, getCertificate(cfg)},
+		{"PUT /api/v1/certificates/{name}/chain", permUpdateCertificates, updateCertificateChain(a)},
+		{"DELETE /api/v1/certificates/{name}", permUpdateCertificates, deleteCertificate(a)},
 
 		{"GET /api/v1/users", permManageUsers, a.needsLogin(listUsers(a))},
 		{"POST /api/v1/users", permManageUsers, a.needsLogin(createUser(a))},
