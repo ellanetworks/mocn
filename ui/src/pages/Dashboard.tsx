@@ -546,9 +546,6 @@ export default function Dashboard() {
               </Typography>
             ) : (
               <Grid container spacing={2} component="dl" sx={{ m: 0 }}>
-                <SystemItem label="Version" hint="Version of Ella MOCN.">
-                  {status.data?.version ?? "N/A"}
-                </SystemItem>
                 <SystemItem
                   label="Uptime"
                   hint={

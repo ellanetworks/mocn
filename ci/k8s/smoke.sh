@@ -79,6 +79,7 @@ ADMIN_EMAIL=admin@example.com
 ADMIN_PASSWORD="smoke test password"
 TOKEN=""
 LOGINS=0
+EXTRA_VALUES=()
 
 api() {
   local auth=()
@@ -132,7 +133,8 @@ deploy() {
   else
     values+=(--set ran.service.type=NodePort)
   fi
-  if [ "$2" = upgrade ]; then
+  values+=("${EXTRA_VALUES[@]}")
+  if [ "$2" != install ]; then
     old="$(k get pod ella-mocn-0 -o jsonpath='{.metadata.uid}')"
   fi
   helm upgrade --install "${RELEASE}" "${ROOT}/charts/ella-mocn" --namespace "${NS}" "${values[@]}"
@@ -292,6 +294,35 @@ tail -n 3 "${WORK}/stopped.log"
 api /users/me | jq -e --arg email "${ADMIN_EMAIL}" '.result.email == $email' >/dev/null \
   || fail "the API token does not work after the restart"
 echo "the database survived the restart"
+endstep
+
+step "Turn on IPsec"
+kubectl label namespace "${NS}" pod-security.kubernetes.io/enforce=privileged --overwrite
+EXTRA_VALUES=(--set ipsec.enabled=true)
+deploy "${IMAGE}" ipsec
+operator="$(jq -n '{
+  name: "IPsec smoke", plmns: [{mcc: "001", mnc: "99"}],
+  global_enb_id: {plmn: {mcc: "001", mnc: "99"}, enb_id_type: "macro", enb_id: 1},
+  mmes: [{tnl_addresses: ["10.45.0.1"]}],
+  ipsec: {segw: {address: "203.0.113.1"}, auth: "psk", psk: "smoke test pre-shared key",
+    inner_addresses: ["192.0.2.10"], operator_networks: ["10.45.0.0/16"]}
+}')"
+api /operators -X POST -H 'Content-Type: application/json' -d "${operator}" >/dev/null
+state=""
+for _ in $(seq 60); do
+  state="$(api '/operators/IPsec%20smoke' | jq -r '.result.ipsec.status.state // empty')"
+  [ "${state}" = connecting ] || [ "${state}" = down ] && break
+  sleep 1
+done
+case "${state}" in
+connecting | down) ;;
+*) fail "the IPsec tunnel is '${state}', want connecting or down: Ella MOCN does not drive charon" ;;
+esac
+api /metrics | grep -qx 'ellamocn_ipsec_charon_connected 1' || fail "Ella MOCN is not connected to charon"
+api /metrics | grep -qx 'ellamocn_ipsec_tunnel_state{operator="IPsec smoke",state="'"${state}"'"} 1' \
+  || fail "ellamocn_ipsec_tunnel_state does not show ${state}"
+k logs ella-mocn-0 -c charon --tail=5
+echo "Ella MOCN drives charon in the sidecar; the tunnel is ${state}"
 endstep
 
 echo "Kubernetes smoke test passed"

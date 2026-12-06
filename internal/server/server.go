@@ -17,6 +17,7 @@ import (
 	"github.com/ellanetworks/mocn/internal/config"
 	"github.com/ellanetworks/mocn/internal/db"
 	"github.com/ellanetworks/mocn/internal/gtpu"
+	"github.com/ellanetworks/mocn/internal/ipsec"
 	"github.com/ellanetworks/mocn/internal/metrics"
 	"github.com/ellanetworks/mocn/internal/ng"
 	"github.com/ellanetworks/mocn/internal/oidc"
@@ -133,6 +134,10 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		Plane: plane,
 	})
 
+	tunnels := ipsec.New(ipsec.Config{
+		Socket: ipsec.DefaultSocket(), Operators: database.ListOperators, Certificate: database.GetCertificate, Logger: cfg.Logger,
+	})
+
 	gatewayCtx, stopGateways := context.WithCancel(ctx)
 	defer stopGateways()
 
@@ -140,28 +145,30 @@ func Run(ctx context.Context, cfg Config) (err error) {
 
 	gateways.Go(func() { s1Gateway.Run(gatewayCtx) })
 	gateways.Go(func() { ngGateway.Run(gatewayCtx) })
+	gateways.Go(func() { tunnels.Run(gatewayCtx) })
 
 	defer func() {
 		stopGateways()
 		gateways.Wait()
 	}()
 
-	store := reconciling{DB: database, gateways: []reconciler{userPlane, s1Gateway, ngGateway}, logger: cfg.Logger}
+	store := reconciling{DB: database, gateways: []reconciler{tunnels, userPlane, s1Gateway, ngGateway}, logger: cfg.Logger}
 
 	srv := &http.Server{
 		Handler: api.NewHandler(api.Config{
 			Frontend:       cfg.Frontend,
 			Ready:          readiness(database, cfg.Logger),
-			Metrics:        newRegistry(database, requests, append(m.Collectors(s1Gateway, ngGateway), plane.Collectors()...)),
+			Metrics:        newRegistry(database, requests, append(m.Collectors(s1Gateway, ngGateway), append(plane.Collectors(), tunnels)...)),
 			Requests:       requests,
 			Auth:           database,
 			OIDC:           oidc.NewLive(database, oidcSettings),
 			OIDCCookieKey:  func() []byte { return secrets.OIDCCookieKey },
 			Operators:      store,
 			RadioAllowlist: store,
-			Certificates:   database,
+			Certificates:   store,
 			UserPlane:      cfg.UserPlane.Enabled,
 			Plane:          plane,
+			IPsec:          tunnels,
 			S1:             s1Gateway,
 			NG:             ngGateway,
 			SecureCookie:   cfg.TLS != nil,
@@ -399,6 +406,15 @@ func (r reconciling) UpdateAllowedRadio(ctx context.Context, radio db.AllowedRad
 
 func (r reconciling) DeleteAllowedRadio(ctx context.Context, ref string) error {
 	err := r.DB.DeleteAllowedRadio(ctx, ref)
+	if err == nil {
+		r.reconcile(ctx)
+	}
+
+	return err
+}
+
+func (r reconciling) UpdateCertificateChain(ctx context.Context, name, chain string) error {
+	err := r.DB.UpdateCertificateChain(ctx, name, chain)
 	if err == nil {
 		r.reconcile(ctx)
 	}

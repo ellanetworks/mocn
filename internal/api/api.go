@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ellanetworks/mocn/internal/gtpu"
+	"github.com/ellanetworks/mocn/internal/ipsec"
 	"github.com/ellanetworks/mocn/internal/ng"
 	"github.com/ellanetworks/mocn/internal/oidc"
 	"github.com/ellanetworks/mocn/internal/s1"
@@ -33,6 +34,7 @@ type Config struct {
 	Certificates   certificateStore
 	UserPlane      bool
 	Plane          PlaneView
+	IPsec          IPsecView
 	S1             S1View
 	NG             NGView
 	JWTSecret      func() []byte
@@ -45,6 +47,11 @@ type Config struct {
 
 type PlaneView interface {
 	Status(operatorID int64) (gtpu.Status, bool)
+}
+
+type IPsecView interface {
+	Status(operatorID int64) (ipsec.Status, bool)
+	Reset(ctx context.Context, operatorID int64) error
 }
 
 type S1View interface {
@@ -162,6 +169,7 @@ func routes(cfg Config, a *auth) []route {
 		{"GET /api/v1/operators/{name}", permReadOperators, getOperator(cfg)},
 		{"PUT /api/v1/operators/{name}", permUpdateOperators, updateOperator(a)},
 		{"DELETE /api/v1/operators/{name}", permUpdateOperators, deleteOperator(a)},
+		{"POST /api/v1/operators/{name}/ipsec/reset", permUpdateOperators, resetIPsec(a)},
 
 		{"GET /api/v1/radios", permReadOperators, listRadios(cfg)},
 		{"GET /api/v1/radios/{ref}", permReadOperators, getRadio(cfg)},

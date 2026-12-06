@@ -23,6 +23,10 @@ var (
 	ErrTooManyPLMNs      = errors.New("too many PLMNs")
 	ErrInvalid           = errors.New("invalid")
 	ErrConstraintCheck   = errors.New("check constraint violated")
+	ErrNoCertificate     = errors.New("no certificate has the name")
+	ErrCSRPending        = errors.New("the certificate has no signed chain")
+	ErrInUse             = errors.New("in use")
+	ErrOverlap           = errors.New("overlap")
 )
 
 type DB struct {
@@ -224,6 +228,30 @@ var migrations = []string{
 		csr TEXT CHECK (csr != ''),
 		CHECK (chain IS NOT NULL OR csr IS NOT NULL),
 		CHECK (origin = 'generated' OR csr IS NULL)
+	);`,
+	`CREATE TABLE operator_ipsec (
+		operator_id INTEGER PRIMARY KEY REFERENCES operators (id) ON DELETE CASCADE,
+		segw_address TEXT NOT NULL CHECK (segw_address != ''),
+		segw_id TEXT CHECK (segw_id != ''),
+		local_id TEXT CHECK (local_id != ''),
+		auth TEXT NOT NULL CHECK (auth IN ('certificate', 'psk')),
+		certificate_id INTEGER REFERENCES certificates (id) ON DELETE RESTRICT,
+		operator_ca TEXT CHECK (operator_ca != ''),
+		psk TEXT CHECK (length(psk) >= 16),
+		inner_ipv4 TEXT UNIQUE CHECK (inner_ipv4 != ''),
+		inner_ipv6 TEXT UNIQUE CHECK (inner_ipv6 != ''),
+		CHECK (inner_ipv4 IS NOT NULL OR inner_ipv6 IS NOT NULL),
+		CHECK (CASE auth
+			WHEN 'certificate' THEN certificate_id IS NOT NULL AND operator_ca IS NOT NULL AND segw_id IS NOT NULL AND psk IS NULL
+			ELSE certificate_id IS NULL AND operator_ca IS NULL AND psk IS NOT NULL
+			END)
+	);
+	CREATE INDEX operator_ipsec_certificate_id ON operator_ipsec (certificate_id);
+	CREATE TABLE operator_ipsec_networks (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		operator_id INTEGER NOT NULL REFERENCES operator_ipsec (operator_id) ON DELETE CASCADE,
+		prefix TEXT NOT NULL CHECK (prefix != ''),
+		UNIQUE (operator_id, prefix)
 	);`,
 }
 

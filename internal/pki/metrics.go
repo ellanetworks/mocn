@@ -11,7 +11,8 @@ const collectTimeout = 5 * time.Second
 
 var expiryDesc = prometheus.NewDesc(
 	"ellamocn_ipsec_certificate_expiry_timestamp_seconds",
-	"Expiry time of each certificate on the Certificates page, in seconds since the Unix epoch. Absent while a CSR is pending.",
+	"Earliest expiry in the chain of each certificate on the Certificates page, in seconds since the Unix epoch. "+
+		"Absent while a CSR is pending.",
 	[]string{"certificate"}, nil,
 )
 
@@ -44,6 +45,13 @@ func (c ExpiryCollector) Collect(ch chan<- prometheus.Metric) {
 			continue
 		}
 
-		ch <- prometheus.MustNewConstMetric(expiryDesc, prometheus.GaugeValue, float64(chain[0].NotAfter.Unix()), name)
+		first := chain[0].NotAfter
+		for _, c := range chain[1:] {
+			if c.NotAfter.Before(first) {
+				first = c.NotAfter
+			}
+		}
+
+		ch <- prometheus.MustNewConstMetric(expiryDesc, prometheus.GaugeValue, float64(first.Unix()), name)
 	}
 }

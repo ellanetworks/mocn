@@ -41,6 +41,7 @@ type lab struct {
 	imsi     string
 	ueNet    string
 	pagedUE  bool
+	ipsec    map[string]any
 }
 
 var labs = []lab{
@@ -53,6 +54,10 @@ var labs = []lab{
 		operator: "open5gs-b", plmn: plmn{MCC: "001", MNC: "02"}, enbID: 2, gnbID: 2, mme: "10.90.0.11", amf: "10.90.0.13",
 		core: "open5gs-b", coreLog: open5gsMMELog("open5gs-b"), dn: "10.46.0.1", dnHost: "open5gs-b", enb: "srsenb-b",
 		radio: "eNB:001-02:MacroeNB-0019c", srsue: "srsue-b", imsi: "001020000000002", ueNet: "10.46.", pagedUE: true,
+		ipsec: map[string]any{
+			"segw": map[string]string{"address": "10.90.5.40"}, "auth": "psk", "psk": "e2e pre-shared key for operator b",
+			"inner_addresses": []string{"192.0.2.30"}, "operator_networks": []string{"10.90.0.11", "10.90.0.13"},
+		},
 	},
 }
 
@@ -221,6 +226,14 @@ type operator struct {
 	GlobalGNBID *globalGNBID `json:"global_gnb_id"`
 	MMEs        []coreNode   `json:"mmes"`
 	AMFs        []coreNode   `json:"amfs"`
+	IPsec       *ipsec       `json:"ipsec,omitempty"`
+}
+
+type ipsec struct {
+	Status *struct {
+		State string `json:"state"`
+		Error string `json:"error"`
+	} `json:"status"`
 }
 
 type ueConnection struct {
@@ -412,13 +425,17 @@ func setUp(ctx context.Context, t *testing.T) *client {
 	c.token = login.Token
 
 	for _, l := range labs {
-		op := operator{
-			Name:        l.operator,
-			PLMNs:       []plmn{l.plmn},
-			GlobalENBID: &globalENBID{PLMN: l.plmn, ENBIDType: "macro", ENBID: l.enbID},
-			GlobalGNBID: &globalGNBID{PLMN: l.plmn, GNBID: l.gnbID, BitLength: 22},
-			MMEs:        []coreNode{{TNLAddresses: []string{l.mme}}},
-			AMFs:        []coreNode{{TNLAddresses: []string{l.amf}}},
+		op := map[string]any{
+			"name":          l.operator,
+			"plmns":         []plmn{l.plmn},
+			"global_enb_id": &globalENBID{PLMN: l.plmn, ENBIDType: "macro", ENBID: l.enbID},
+			"global_gnb_id": &globalGNBID{PLMN: l.plmn, GNBID: l.gnbID, BitLength: 22},
+			"mmes":          []coreNode{{TNLAddresses: []string{l.mme}}},
+			"amfs":          []coreNode{{TNLAddresses: []string{l.amf}}},
+		}
+
+		if l.ipsec != nil {
+			op["ipsec"] = l.ipsec
 		}
 
 		status, err = c.do(ctx, http.MethodPost, "/api/v1/operators", op, nil)
@@ -477,6 +494,21 @@ func TestS1Setup(t *testing.T) {
 		if _, err := c.do(ctx, http.MethodGet, "/api/v1/radios/"+l.radio, nil, &one); err != nil ||
 			one.Ref != l.radio || one.State != "up" {
 			t.Fatalf("GET radio by ref = %+v, %v", one, err)
+		}
+
+		if l.ipsec != nil {
+			eventually(ctx, t, l.operator+" IPsec up", 60*time.Second, func() error {
+				var got operator
+				if _, err := c.do(ctx, http.MethodGet, "/api/v1/operators/"+l.operator, nil, &got); err != nil {
+					return err
+				}
+
+				if got.IPsec == nil || got.IPsec.Status == nil || got.IPsec.Status.State != "up" {
+					return fmt.Errorf("IPsec not up: %+v", got.IPsec)
+				}
+
+				return nil
+			})
 		}
 
 		eventually(ctx, t, l.operator+" MME up", 120*time.Second, func() error {

@@ -24,8 +24,8 @@ These paths take no token: `GET /api/v1/livez`, `GET /api/v1/readyz`, `GET /api/
 | Role            | `role_id` | Allows |
 | --------------- | --------- | ------ |
 | Admin           | `1`       | Everything. |
-| Read Only       | `2`       | Reading [operators](operators.md), [radios](radios.md), the [radio allowlist](radio_allowlist.md) and [UE connections](ue_connections.md). |
-| Network Manager | `3`       | Read Only, plus writing operators and the radio allowlist. |
+| Read Only       | `2`       | Reading [operators](operators.md), [radios](radios.md), the [radio allowlist](radio_allowlist.md), [certificates](certificates.md) and [UE connections](ue_connections.md). Private keys and pre-shared keys are never returned. |
+| Network Manager | `3`       | Read Only, plus writing operators, the radio allowlist and certificates. |
 
 ## Responses
 
@@ -71,4 +71,4 @@ GET /api/v1/openapi.yaml
 - 429 - Too many requests. `Retry-After` is the seconds to wait.
 - 500 - Internal server error.
 - 502 - The identity provider cannot be reached or used. See [Update the OIDC settings](oidc.md#update-the-oidc-settings).
-- 503 - Not ready. See [Check readiness](status.md#check-readiness).
+- 503 - Not ready. See [Check readiness](status.md#check-readiness). Also: charon is not reachable, for an [IPsec reset](operators.md#reset-an-operators-ipsec-tunnel).

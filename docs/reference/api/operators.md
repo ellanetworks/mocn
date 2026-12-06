@@ -37,6 +37,17 @@ This path returns the operators, sorted by name, with the state of their MMEs an
 | `amfs[].status`             | object  | State of the AMF. See [AMF Status](#amf-status). |
 | `user_plane.aggregation`    | boolean | Whether user traffic goes through Ella MOCN ([user-plane aggregation](../../explanation/user_plane_aggregation_with_ebpf.md)). Always `false` when `ran.user_plane.enabled` is `false` in the configuration file. |
 | `user_plane.status`         | object  | State of the operator's user plane. See [User-Plane Status](#user-plane-status). |
+| `ipsec`                     | object  | IPsec tunnel to the operator's security gateway (SeGW). Absent when the operator is not reached over IPsec. |
+| `ipsec.segw.address`        | string  | The SeGW's IP address or FQDN. |
+| `ipsec.segw.id`             | string  | The SeGW's IKE identity. Absent when it defaults to `ipsec.segw.address`. |
+| `ipsec.local_id`            | string  | Ella MOCN's IKE identity. Absent when it is the default. |
+| `ipsec.auth`                | string  | `certificate` or `psk`. |
+| `ipsec.certificate`         | string  | Name of the [certificate](certificates.md) Ella MOCN authenticates with. Only with `certificate`. |
+| `ipsec.operator_ca`         | string  | PEM certificates Ella MOCN trusts for the SeGW. Only with `certificate`. |
+| `ipsec.psk_set`             | boolean | `true` when a pre-shared key is stored. The pre-shared key is never returned. |
+| `ipsec.inner_addresses`     | array   | Ella MOCN's addresses inside the tunnel, IPv4 first. |
+| `ipsec.operator_networks`   | array   | The operator's networks reached through the tunnel. |
+| `ipsec.status`              | object  | State of the tunnel. See [IPsec Status](#ipsec-status). Absent until Ella MOCN first handles the tunnel. |
 | `ue_connections`            | int     | UE-associated logical S1-connections and NG-connections across the operator's MMEs and AMFs. |
 
 ### Sample Response
@@ -162,6 +173,20 @@ The state of the operator's user plane, derived from the host's routes and not s
 | `interface`  | string | The interface the host routes the operator's MMEs and AMFs through. Absent without an association. |
 | `addresses`  | array  | Ella MOCN's addresses toward the operator, at most one IPv4 and one IPv6: the source addresses of its associations with the operator's MMEs and AMFs. |
 | `since`      | string | When the user plane entered its current state. |
+
+### IPsec Status
+
+The state of the operator's IPsec tunnel, learned from charon and not stored.
+
+| Field                          | Type   | Description |
+| ------------------------------ | ------ | ----------- |
+| `state`                        | string | `up`: the IKE SA and one Child SA per operator network are established. `connecting`: Ella MOCN is connecting to the SeGW. `down`: the last attempt failed; Ella MOCN tries again with backoff, up to every 2 minutes. `unavailable`: charon is not reachable. |
+| `segw_address`                 | string | The SeGW address of the tunnel or of the last attempt. Absent before the first attempt. |
+| `since`                        | string | When the tunnel entered its current state. |
+| `reason`                       | string | Class of `error`. `no_answer`: the SeGW did not answer. `resolve_failed`: `segw.address` did not resolve. `auth_failed`: authentication failed, on either side. `certificate_invalid`: a certificate is not trusted, is revoked, has no CRL distribution point, or does not meet the profile. `proposal_rejected`: no common algorithms or traffic selectors. `config_invalid`: the settings cannot be applied on the host. `other`: any other error. Absent when `error` is absent and while `unavailable`. |
+| `error`                        | string | The last failure, as charon reports it, kept while `connecting` and `down`. `charon is not reachable` while `unavailable`. Absent while `up`. |
+| `peer_certificate.subject`     | string | Subject of the certificate the SeGW authenticated with. Only with `certificate` while `up`. |
+| `peer_certificate.not_after`   | string | Its expiry. |
 
 ### AMF Status
 
@@ -308,8 +333,19 @@ This path returns the operator as [Get an Operator](#get-an-operator) returns it
 | `amfs[].tnl_addresses`        | array   | Yes      | At least one IPv4 or IPv6 unicast address, without a zone, that is not unspecified, link-local or the IPv4 broadcast address. An address appears at most once across the operator's AMFs. Returned in canonical form. |
 | `user_plane`                  | object  | No       | Absent for the defaults. |
 | `user_plane.aggregation`      | boolean | No       | Default `true` when `ran.user_plane.enabled` is `true` in the configuration file, `false` otherwise. `true` gets `400` when it is `false`. |
+| `ipsec`                       | object  | No       | Absent for no IPsec. |
+| `ipsec.segw`                  | object  | Yes      | The operator's SeGW. |
+| `ipsec.segw.address`          | string  | Yes      | IP address, or FQDN resolved again at each connection attempt; each resolved address is tried in turn. An IP address is in none of the `ipsec.operator_networks` of any operator. |
+| `ipsec.segw.id`               | string  | With `certificate` | The SeGW's IKE identity: an FQDN, an IP address, or a DN with `CN`, `O`, `OU`, `C`, `ST`, `L` and `DC`, up to 255 characters. The SeGW's certificate must carry it. Default with `psk`: `ipsec.segw.address`. |
+| `ipsec.local_id`              | string  | No       | Ella MOCN's IKE identity, in the same forms as `ipsec.segw.id`. Default with `certificate`: the first DNS name or IP address in the certificate's subjectAltName, or its subject when it has none. Default with `psk`: Ella MOCN's outer address. With `certificate`, the certificate must carry it. |
+| `ipsec.auth`                  | string  | Yes      | `certificate` or `psk`. |
+| `ipsec.certificate`           | string  | With `certificate` | Name of a [certificate](certificates.md) whose chain is uploaded. |
+| `ipsec.operator_ca`           | string  | With `certificate` | PEM: the CA certificates that sign the SeGW's certificate, or the SeGW's self-signed certificate. Each is valid, version 3, signed with SHA-256 or stronger, with an RSA key of at least 2048 bits or an EC key of at least 256 bits. A CA certificate has basicConstraints CA and keyCertSign. |
+| `ipsec.psk`                   | string  | With `psk`, unless a key is stored | 16 to 256 characters. Absent or empty keeps the stored key. |
+| `ipsec.inner_addresses`       | array   | Yes      | One IPv4 address, one IPv6 address, or one of each, as agreed with the operator. Unicast, not unspecified, link-local or the IPv4 broadcast address. Used by no other operator, and in no other operator's `ipsec.operator_networks`. |
+| `ipsec.operator_networks`     | array   | Yes      | 1 to 16 networks, as CIDR prefixes without host bits set or as addresses for a single host, not `0.0.0.0/0` or `::/0`, each with an inner address of its IP version. They do not overlap each other, nor another operator's `ipsec.operator_networks`, `ipsec.inner_addresses` or IP `ipsec.segw.address`. Every address in `mmes` and `amfs` is in one of them. |
 
-The read-only fields of the responses, `mmes[].status`, `amfs[].status`, `user_plane.status`, `ue_connections` and `ue_connections_by_radio`, are ignored. Other unknown fields get `400`.
+The read-only fields of the responses, `mmes[].status`, `amfs[].status`, `user_plane.status`, `ipsec.status`, `ipsec.psk_set`, `ue_connections` and `ue_connections_by_radio`, are ignored. Other unknown fields get `400`.
 
 ### Sample Request
 
@@ -405,7 +441,7 @@ The read-only fields of the responses, `mmes[].status`, `amfs[].status`, `user_p
 
 ## Update an Operator
 
-This path replaces the whole operator. A different `name` renames it. It takes the request body of [Create an Operator](#create-an-operator), and returns the operator the same way.
+This path replaces the whole operator. A different `name` renames it. An absent `ipsec` removes the operator's IPsec. It takes the request body of [Create an Operator](#create-an-operator), and returns the operator the same way.
 
 | Method | Path                       |
 | ------ | -------------------------- |
@@ -448,6 +484,24 @@ This path replaces the whole operator. A different `name` renames it. It takes t
 {
     "result": {
         "message": "Operator deleted successfully"
+    }
+}
+```
+
+## Reset an Operator's IPsec Tunnel
+
+Closes the operator's IPsec tunnel and connects again, resolving `ipsec.segw.address` again. It gets `409` when the operator has no `ipsec` or its tunnel is not set up yet, and `503` when charon is not reachable or Ella MOCN is busy.
+
+| Method | Path                                     |
+| ------ | ---------------------------------------- |
+| POST   | `/api/v1/operators/{name}/ipsec/reset`   |
+
+### Sample Response
+
+```json
+{
+    "result": {
+        "message": "IPsec tunnel reset"
     }
 }
 ```

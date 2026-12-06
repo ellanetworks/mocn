@@ -84,13 +84,14 @@ func packageStructFields(t *testing.T) []goField {
 }
 
 var inlineSchemas = map[string][]string{
-	"Check":             {"ReadinessCheck"},
-	"ErrorResponse":     {"Error"},
-	"Readiness":         {"ReadinessResult", "result"},
-	"SliceOverload":     {"AMFOverload", "slices", "[]"},
-	"UEConnectionAMF":   {"UEConnection", "amf"},
-	"UEConnectionMME":   {"UEConnection", "mme"},
-	"UEConnectionRadio": {"UEConnection", "radio"},
+	"Check":                {"ReadinessCheck"},
+	"IPsecPeerCertificate": {"IPsecStatus", "peer_certificate"},
+	"ErrorResponse":        {"Error"},
+	"Readiness":            {"ReadinessResult", "result"},
+	"SliceOverload":        {"AMFOverload", "slices", "[]"},
+	"UEConnectionAMF":      {"UEConnection", "amf"},
+	"UEConnectionMME":      {"UEConnection", "mme"},
+	"UEConnectionRadio":    {"UEConnection", "radio"},
 }
 
 type specSchema struct {

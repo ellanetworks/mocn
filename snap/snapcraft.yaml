@@ -27,6 +27,21 @@ apps:
       - network-bind
       - network-control
       - mount-observe
+  charon:
+    daemon: simple
+    install-mode: disable
+    command: bin/run-charon
+    restart-condition: on-failure
+    environment:
+      STRONGSWAN_CONF: $SNAP/etc/strongswan.conf
+    plugs:
+      - network
+      - network-bind
+      - network-control
+
+layout:
+  /usr/lib/ipsec:
+    bind: $SNAP/usr/lib/ipsec
 
 parts:
   mocn:
@@ -46,6 +61,29 @@ parts:
       go build -v -o ${CRAFT_PART_INSTALL}/bin/mocn -ldflags "-s -w -X github.com/ellanetworks/mocn/version.GitCommit=${REVISION}" ./cmd/mocn
       install -m 0644 LICENSE ${CRAFT_PART_INSTALL}/LICENSE
       ./ci/third-party-notices.sh ${CRAFT_PART_INSTALL}/THIRD_PARTY_NOTICES
+
+  charon:
+    plugin: nil
+    source: ipsec
+    build-packages:
+      - bzip2
+      - curl
+      - gcc
+      - make
+      - pkg-config
+      - libssl-dev
+      - libcurl4-openssl-dev
+      - libldap-dev
+    stage-packages:
+      - libssl3t64
+      - libcurl4t64
+      - libldap2
+    override-build: |
+      craftctl default
+      STRONGSWAN_PIDDIR=/run/snap.ella-mocn ./build.sh ${CRAFT_PART_INSTALL}
+      rm -rf ${CRAFT_PART_INSTALL}/run
+      sed -i 's|unix:///run/charon/charon.vici|unix:///run/snap.ella-mocn/charon.vici|' ${CRAFT_PART_INSTALL}/etc/strongswan.conf
+      grep -q 'unix:///run/snap.ella-mocn/charon.vici' ${CRAFT_PART_INSTALL}/etc/strongswan.conf
 
   config:
     plugin: dump

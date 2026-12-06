@@ -149,7 +149,6 @@ describe("Dashboard", () => {
     expect(await systemValue("Database Size")).toBe("1.5 MiB");
     expect(await systemValue("Uptime")).toMatch(/^\d+ d \d+ h$/);
     expect(await systemValue("Datapath Memory")).toBe("1.5 MiB");
-    expect(await systemValue("Version")).toBe("v0.0.1");
   });
 
   it("shows the datapath memory as off when user-plane aggregation is off", async () => {

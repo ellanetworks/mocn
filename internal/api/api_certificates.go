@@ -35,6 +35,7 @@ type Certificate struct {
 	NotAfter   *time.Time `json:"not_after"`
 	CSRPending bool       `json:"csr_pending"`
 	Warnings   []string   `json:"warnings"`
+	Operators  []string   `json:"operators"`
 	Chain      string     `json:"chain,omitempty"`
 	CSR        string     `json:"csr,omitempty"`
 }
@@ -255,7 +256,10 @@ func checkedChain(text string, privateKey []byte, now time.Time) (string, error)
 }
 
 func certificateResponse(c db.Certificate, details bool) (Certificate, error) {
-	resp := Certificate{Name: c.Name, Origin: string(c.Origin), CSRPending: c.Chain == "", Warnings: []string{}}
+	resp := Certificate{
+		Name: c.Name, Origin: string(c.Origin), CSRPending: c.Chain == "", Warnings: []string{},
+		Operators: append([]string{}, c.Operators...),
+	}
 
 	var info pki.Info
 
@@ -302,6 +306,9 @@ func writeCertificateError(w http.ResponseWriter, r *http.Request, cfg Config, e
 		writeError(r.Context(), w, http.StatusNotFound, "Certificate not found", nil, cfg.Logger)
 	case errors.Is(err, db.ErrDuplicate):
 		writeError(r.Context(), w, http.StatusConflict, "A certificate with this name already exists", err, cfg.Logger)
+	case errors.Is(err, db.ErrInUse):
+		_, users, _ := strings.Cut(err.Error(), db.ErrInUse.Error()+": ")
+		writeError(r.Context(), w, http.StatusConflict, "The certificate is used by operators "+users, nil, cfg.Logger)
 	case errors.Is(err, db.ErrConstraintCheck):
 		writeError(r.Context(), w, http.StatusBadRequest, "Invalid certificate", err, cfg.Logger)
 	default:

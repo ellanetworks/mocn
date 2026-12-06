@@ -85,6 +85,43 @@ jobs:
         run: |
           curl -fsS http://127.0.0.1:5030/ | grep -q '<div id="root"></div>'
 
+      - name: Start charon
+        run: |
+          sudo snap start ella-mocn.charon
+          for _ in $(seq 30); do
+            sudo test -S /run/snap.ella-mocn/charon.vici && exit 0
+            sleep 1
+          done
+          echo "::error::charon did not create its socket"
+          exit 1
+
+      - name: Assert Ella MOCN drives charon
+        run: |
+          api() { curl -fsS --max-time 10 ${token:+-H "Authorization: Bearer ${token}"} "http://127.0.0.1:5030/api/v1$1" "${@:2}"; }
+          credentials='{"email": "admin@example.com", "password": "snap strict test password"}'
+          api /init -X POST -H 'Content-Type: application/json' -d "${credentials}" >/dev/null
+          token="$(api /auth/login -X POST -H 'Content-Type: application/json' -d "${credentials}" | jq -er .result.token)"
+          api /operators -X POST -H 'Content-Type: application/json' -d '{
+            "name": "IPsec", "plmns": [{"mcc": "001", "mnc": "99"}],
+            "global_enb_id": {"plmn": {"mcc": "001", "mnc": "99"}, "enb_id_type": "macro", "enb_id": 1},
+            "mmes": [{"tnl_addresses": ["10.45.0.1"]}],
+            "ipsec": {"segw": {"address": "203.0.113.1"}, "auth": "psk", "psk": "snap strict test pre-shared key",
+              "inner_addresses": ["192.0.2.10"], "operator_networks": ["10.45.0.0/16"]}
+          }' >/dev/null
+          for _ in $(seq 60); do
+            state="$(api /operators/IPsec | jq -r '.result.ipsec.status.state // empty')"
+            echo "state: ${state}"
+            if [ "${state}" = connecting ] || [ "${state}" = down ]; then
+              ip -d link show mocnx1
+              ip route show dev mocnx1 | grep -q '10.45.0.0/16' || { echo "::error::no route through mocnx1"; exit 1; }
+              api /metrics | grep -x 'ellamocn_ipsec_charon_connected 1'
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::Ella MOCN does not drive charon"
+          exit 1
+
       - name: Assert no confinement denials
         run: |
           denials="$(sudo journalctl -k --no-pager \
@@ -99,4 +136,6 @@ jobs:
 
       - name: Dump daemon logs
         if: always()
-        run: sudo snap logs ella-mocn.mocnd -n all || true
+        run: |
+          sudo snap logs ella-mocn.mocnd -n all || true
+          sudo snap logs ella-mocn.charon -n all || true

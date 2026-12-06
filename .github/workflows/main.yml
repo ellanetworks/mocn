@@ -48,6 +48,8 @@ jobs:
       contents: read
       packages: read
     uses: ./.github/workflows/e2e-s1.yaml
+  ipsec-integration:
+    uses: ./.github/workflows/ipsec-integration.yaml
   image-build:
     uses: ./.github/workflows/image-build.yaml
   snap-build:
@@ -64,7 +66,7 @@ jobs:
     uses: ./.github/workflows/k8s-smoke.yaml
   image-publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [go-unit-test, bench-smoke, go-lint, go-sec, gtpu-ebpf-tests, bpf-generate, clang-format, ui-lint, ui-typecheck, ui-test, ui-e2e, ui-e2e-oidc, e2e-s1, image-build, chart-lint, k8s-smoke]
+    needs: [go-unit-test, bench-smoke, go-lint, go-sec, gtpu-ebpf-tests, bpf-generate, clang-format, ui-lint, ui-typecheck, ui-test, ui-e2e, ui-e2e-oidc, e2e-s1, ipsec-integration, image-build, chart-lint, k8s-smoke]
     permissions:
       contents: read
       packages: write
@@ -76,7 +78,7 @@ jobs:
     uses: ./.github/workflows/image-build-ubi.yaml
   image-publish-ubi:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [go-unit-test, bench-smoke, go-lint, go-sec, gtpu-ebpf-tests, bpf-generate, clang-format, ui-lint, ui-typecheck, ui-test, ui-e2e, ui-e2e-oidc, e2e-s1, image-build-ubi, chart-lint, k8s-smoke]
+    needs: [go-unit-test, bench-smoke, go-lint, go-sec, gtpu-ebpf-tests, bpf-generate, clang-format, ui-lint, ui-typecheck, ui-test, ui-e2e, ui-e2e-oidc, e2e-s1, ipsec-integration, image-build-ubi, chart-lint, k8s-smoke]
     permissions:
       contents: read
       packages: write
@@ -87,7 +89,7 @@ jobs:
       tag-suffix: -ubi
   snap-publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [go-unit-test, bench-smoke, go-lint, go-sec, gtpu-ebpf-tests, bpf-generate, clang-format, ui-lint, ui-typecheck, ui-test, ui-e2e, ui-e2e-oidc, e2e-s1, snap-build, snap-strict-test]
+    needs: [go-unit-test, bench-smoke, go-lint, go-sec, gtpu-ebpf-tests, bpf-generate, clang-format, ui-lint, ui-typecheck, ui-test, ui-e2e, ui-e2e-oidc, e2e-s1, ipsec-integration, snap-build, snap-strict-test]
     uses: ./.github/workflows/snap-publish.yaml
     secrets:
       SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}

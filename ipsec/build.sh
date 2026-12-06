@@ -18,7 +18,7 @@ cd "${work}/strongswan-${STRONGSWAN_VERSION}"
   --prefix=/usr \
   --sysconfdir=/etc \
   --libexecdir=/usr/lib \
-  --with-piddir=/run/charon \
+  --with-piddir="${STRONGSWAN_PIDDIR:-/run/charon}" \
   --with-systemdsystemunitdir=no \
   --disable-defaults \
   --enable-charon \

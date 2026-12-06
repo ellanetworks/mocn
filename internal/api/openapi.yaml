@@ -477,6 +477,33 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/v1/operators/{name}/ipsec/reset:
+    post:
+      tags: [Operators]
+      operationId: resetOperatorIPsec
+      summary: Reset the operator's IPsec tunnel
+      description: >-
+        Closes the operator's IPsec tunnel and connects again, starting from a fresh resolution of ipsec.segw.address.
+        Needs the Admin or Network Manager role. 409 when the operator has no ipsec, or its tunnel is not set up yet.
+        503 when charon is not reachable.
+      parameters:
+        - $ref: "#/components/parameters/OperatorName"
+      responses:
+        "200":
+          $ref: "#/components/responses/Success"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
   /api/v1/radios:
     get:
       tags: [Radios]
@@ -772,7 +799,7 @@ paths:
       tags: [Certificates]
       operationId: deleteCertificate
       summary: Delete a certificate and its private key
-      description: Needs the Admin or Network Manager role.
+      description: Needs the Admin or Network Manager role. Refused with 409 while an operator uses the certificate.
       parameters:
         - $ref: "#/components/parameters/CertificateName"
       responses:
@@ -784,6 +811,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -2032,6 +2061,8 @@ components:
             $ref: "#/components/schemas/AMF"
         user_plane:
           $ref: "#/components/schemas/UserPlane"
+        ipsec:
+          $ref: "#/components/schemas/IPsec"
         ue_connections:
           type: integer
           minimum: 0
@@ -2049,6 +2080,134 @@ components:
             Ignored in requests.
           items:
             $ref: "#/components/schemas/RadioUEConnections"
+
+    IPsec:
+      type: object
+      required: [segw, auth, inner_addresses, operator_networks]
+      additionalProperties: false
+      description: >-
+        Reach the operator's MMEs and AMFs, and its S-GWs and UPFs, through an IPsec tunnel to its security gateway.
+        Missing means no IPsec.
+      properties:
+        segw:
+          $ref: "#/components/schemas/SeGW"
+        local_id:
+          type: string
+          maxLength: 255
+          description: >-
+            Ella MOCN's IKE identity: an FQDN, an IP address or a DN with CN, O, OU, C, ST and L. Missing means the first
+            DNS name or IP address in the certificate's subjectAltName, or its subject when it has none, with auth
+            certificate; and the outer address with auth psk.
+        auth:
+          type: string
+          enum: [certificate, psk]
+        certificate:
+          type: string
+          description: >-
+            With auth certificate, the name of a certificate whose chain is uploaded.
+        operator_ca:
+          type: string
+          description: >-
+            With auth certificate, the PEM certificates Ella MOCN trusts for the SeGW: the CA certificates that sign the
+            SeGW's certificate, or the SeGW's own self-signed certificate.
+        psk:
+          type: string
+          writeOnly: true
+          minLength: 16
+          maxLength: 256
+          description: >-
+            With auth psk, the pre-shared key. Required unless a key is stored. Missing or empty keeps the stored
+            key. Never returned.
+        psk_set:
+          type: boolean
+          readOnly: true
+          description: true when a pre-shared key is stored. Ignored in requests.
+        inner_addresses:
+          type: array
+          minItems: 1
+          maxItems: 2
+          description: >-
+            Ella MOCN's addresses inside the tunnel, as agreed with the operator: one IPv4, one IPv6, or one of each.
+            No other operator uses them, and they are in no other operator's operator_networks. Returned in canonical
+            form, IPv4 first.
+          items:
+            type: string
+            anyOf:
+              - format: ipv4
+              - format: ipv6
+        operator_networks:
+          type: array
+          minItems: 1
+          maxItems: 16
+          description: >-
+            The operator's networks, reached through the tunnel. Every MME and AMF address of the operator is in one of
+            them. Each needs an inner address of its IP version. They do not overlap each other, nor another operator's
+            operator_networks or inner_addresses.
+          items:
+            type: string
+        status:
+          $ref: "#/components/schemas/IPsecStatus"
+
+    IPsecStatus:
+      type: object
+      readOnly: true
+      required: [state, since]
+      description: Runtime state of the tunnel, not stored. Present in responses. Ignored in requests.
+      properties:
+        state:
+          type: string
+          enum: [up, connecting, down, unavailable]
+          description: >-
+            up: the IKE SA and a Child SA for each operator network are established. connecting: Ella MOCN is
+            establishing them. down: the last attempt failed, and Ella MOCN tries again later. unavailable: charon is
+            not reachable.
+        segw_address:
+          type: string
+          description: The SeGW address in use, or being tried. Absent when none.
+        since:
+          type: string
+          format: date-time
+          description: When the tunnel entered its current state.
+        reason:
+          type: string
+          enum: [no_answer, resolve_failed, auth_failed, certificate_invalid, proposal_rejected, config_invalid, other]
+          description: >-
+            Class of error. no_answer: the SeGW did not answer. resolve_failed: the SeGW address did not resolve.
+            auth_failed: the SeGW refused our authentication, or we refused its identity. certificate_invalid: a
+            certificate is not trusted, is revoked, or does not meet the profile. proposal_rejected: no common
+            algorithms or traffic selectors. config_invalid: the IPsec settings cannot be applied on this host. other:
+            any other error. Absent when error is absent, and while unavailable.
+        error:
+          type: string
+          description: Why the last attempt failed. Absent when the tunnel is up.
+        peer_certificate:
+          type: object
+          required: [subject, not_after]
+          description: The SeGW's certificate, with auth certificate, while the tunnel is up.
+          properties:
+            subject:
+              type: string
+            not_after:
+              type: string
+              format: date-time
+
+    SeGW:
+      type: object
+      required: [address]
+      additionalProperties: false
+      description: The operator's security gateway.
+      properties:
+        address:
+          type: string
+          description: >-
+            An IP address, or an FQDN that Ella MOCN resolves at each connection attempt, trying each address in turn.
+            Returned in canonical form, FQDNs in lower case.
+        id:
+          type: string
+          maxLength: 255
+          description: >-
+            The SeGW's IKE identity: an FQDN, an IP address or a DN with CN, O, OU, C, ST and L. Required with auth
+            certificate, and the SeGW's certificate must carry it. Missing means address with auth psk.
 
     MME:
       type: object
@@ -2544,7 +2703,7 @@ components:
 
     Certificate:
       type: object
-      required: [name, origin, subject, sans, not_after, csr_pending, warnings]
+      required: [name, origin, subject, sans, not_after, csr_pending, warnings, operators]
       properties:
         name:
           type: string
@@ -2572,6 +2731,11 @@ components:
           description: >-
             Where the certificate departs from the 3GPP SEG certificate profile (TS 33.310 clauses 6.1.1 and 6.1.3), for
             example no CRL distribution point. Operators' security gateways may refuse it.
+          items:
+            type: string
+        operators:
+          type: array
+          description: The names of the operators whose ipsec.certificate is this certificate, sorted.
           items:
             type: string
         chain:
@@ -3044,7 +3208,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     ServiceUnavailable:
-      description: The request was cancelled while waiting to check the password.
+      description: The service the request needs is not available.
       content:
         application/json:
           schema:

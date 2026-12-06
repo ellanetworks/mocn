@@ -101,6 +101,7 @@ type Operator struct {
 	MMEs        []CoreNode
 	AMFs        []CoreNode
 	UserPlane   UserPlane
+	IPsec       *IPsec
 }
 
 func (d *DB) CreateOperator(ctx context.Context, o Operator) (id int64, err error) {
@@ -212,7 +213,11 @@ func insertOperatorParts(ctx context.Context, tx querier, id int64, o Operator) 
 		}
 	}
 
-	return checkPLMNLimits(ctx, tx, id)
+	if err := checkPLMNLimits(ctx, tx, id); err != nil {
+		return err
+	}
+
+	return insertIPsec(ctx, tx, id, o.IPsec)
 }
 
 type coreNodeInserts struct {
@@ -436,7 +441,11 @@ func loadOperatorParts(ctx context.Context, q querier, ops []Operator) error {
 		return err
 	}
 
-	return loadCoreNodes(ctx, q, byID)
+	if err := loadCoreNodes(ctx, q, byID); err != nil {
+		return err
+	}
+
+	return loadIPsec(ctx, q, byID)
 }
 
 func loadCoreNodes(ctx context.Context, q querier, byID map[int64]*Operator) error {

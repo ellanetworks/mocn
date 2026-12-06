@@ -21,7 +21,7 @@ func TestExpiryCollector(t *testing.T) {
 		return map[string]string{"neutral-host": pemChain(leaf.cert, ca.cert), "pending": ""}, nil
 	}}
 
-	want := fmt.Sprintf(`# HELP ellamocn_ipsec_certificate_expiry_timestamp_seconds Expiry time of each certificate on the Certificates page, in seconds since the Unix epoch. Absent while a CSR is pending.
+	want := fmt.Sprintf(`# HELP ellamocn_ipsec_certificate_expiry_timestamp_seconds Earliest expiry in the chain of each certificate on the Certificates page, in seconds since the Unix epoch. Absent while a CSR is pending.
 # TYPE ellamocn_ipsec_certificate_expiry_timestamp_seconds gauge
 ellamocn_ipsec_certificate_expiry_timestamp_seconds{certificate="neutral-host"} %d
 `, leaf.cert.NotAfter.Unix())

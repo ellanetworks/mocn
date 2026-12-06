@@ -20,9 +20,6 @@ spec:
         {{- end }}
       annotations:
         checksum/config: {{ include "ella-mocn.config" . | sha256sum }}
-        {{- if .Values.ipsec.enabled }}
-        checksum/ipsec: {{ include (print $.Template.BasePath "/configmap-ipsec.yaml") . | sha256sum }}
-        {{- end }}
         {{- with .Values.ran.address }}
         k8s.v1.cni.cncf.io/networks: {{ list (dict "name" (include "ella-mocn.networkAttachmentName" $) "interface" $.Values.ran.interface "ips" (list .)) | toJson | quote }}
         {{- end }}
@@ -52,7 +49,7 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       securityContext:
-        {{- if .Values.userPlane.enabled }}
+        {{- if or .Values.userPlane.enabled .Values.ipsec.enabled }}
         runAsUser: 0
         runAsGroup: 0
         {{- else }}
@@ -69,11 +66,11 @@ spec:
           type: RuntimeDefault
       {{- if .Values.ipsec.enabled }}
       initContainers:
-        - name: ipsec
-          image: {{ with .Values.ipsec.image }}{{ .repository }}{{ if .digest }}@{{ .digest }}{{ else }}:{{ .tag }}{{ end }}{{ end }}
-          imagePullPolicy: {{ .Values.ipsec.image.pullPolicy }}
+        - name: charon
+          image: {{ include "ella-mocn.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
           restartPolicy: Always
-          command: ["/bin/bash", "/ipsec/start.sh"]
+          command: ["/usr/lib/ipsec/charon"]
           terminationMessagePolicy: FallbackToLogsOnError
           securityContext:
             runAsNonRoot: false
@@ -85,18 +82,8 @@ spec:
               drop: ["ALL"]
               add: ["NET_ADMIN", "NET_BIND_SERVICE"]
           volumeMounts:
-            - name: ipsec
-              mountPath: /ipsec
-              readOnly: true
-            - name: ipsec
-              mountPath: /etc/strongswan.d/ella-mocn.conf
-              subPath: strongswan.conf
-              readOnly: true
-            - name: ipsec-config
-              mountPath: /etc/swanctl/conf.d
-              readOnly: true
-            - name: ipsec-run
-              mountPath: /run
+            - name: charon-run
+              mountPath: /run/charon
       {{- end }}
       containers:
         - name: mocn
@@ -119,6 +106,8 @@ spec:
               drop: ["ALL"]
               {{- if .Values.userPlane.enabled }}
               add: ["BPF", "PERFMON", "NET_ADMIN", "NET_RAW"]
+              {{- else if .Values.ipsec.enabled }}
+              add: ["NET_ADMIN"]
               {{- end }}
           {{- with .Values.resources }}
           resources:
@@ -179,6 +168,10 @@ spec:
               mountPath: /data
             - name: tmp
               mountPath: /tmp
+            {{- if .Values.ipsec.enabled }}
+            - name: charon-run
+              mountPath: /run/charon
+            {{- end }}
       volumes:
         {{- if .Values.api.tls.secretName }}
         - name: api-tls
@@ -191,14 +184,9 @@ spec:
         - name: tmp
           emptyDir: {}
         {{- if .Values.ipsec.enabled }}
-        - name: ipsec
-          configMap:
-            name: {{ include "ella-mocn.fullname" . }}-ipsec
-        - name: ipsec-config
-          secret:
-            secretName: {{ .Values.ipsec.secretName }}
-        - name: ipsec-run
-          emptyDir: {}
+        - name: charon-run
+          emptyDir:
+            medium: Memory
         {{- end }}
   volumeClaimTemplates:
     - metadata:

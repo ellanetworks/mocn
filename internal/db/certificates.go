@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 
 	"github.com/mattn/go-sqlite3"
 )
@@ -22,6 +23,7 @@ type Certificate struct {
 	PrivateKey []byte
 	Chain      string
 	CSR        string
+	Operators  []string
 }
 
 func (d *DB) CreateCertificate(ctx context.Context, c Certificate) (id int64, err error) {
@@ -62,6 +64,26 @@ func (d *DB) DeleteCertificate(ctx context.Context, name string) (err error) {
 	defer done(&err)
 
 	return d.exec(ctx, "delete certificate", func(tx querier) error {
+		var users []string
+
+		if err := each(ctx, tx, `SELECT o.name FROM operator_ipsec i JOIN operators o ON o.id = i.operator_id
+			JOIN certificates c ON c.id = i.certificate_id WHERE c.name = ? ORDER BY o.name`, func(s scanner) error {
+			var u string
+			if err := s.Scan(&u); err != nil {
+				return err
+			}
+
+			users = append(users, u)
+
+			return nil
+		}, name); err != nil {
+			return err
+		}
+
+		if len(users) > 0 {
+			return fmt.Errorf("%w: %s", ErrInUse, strings.Join(users, ", "))
+		}
+
 		res, err := tx.ExecContext(ctx, `DELETE FROM certificates WHERE name = ?`, name)
 		if err != nil {
 			return err
@@ -100,9 +122,17 @@ func (d *DB) ListCertificates(ctx context.Context) (_ []Certificate, err error) 
 }
 
 func (d *DB) readCertificates(ctx context.Context, where string, args ...any) ([]Certificate, error) {
-	list := []Certificate{}
+	sqlTx, err := d.reader().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
 
-	err := each(ctx, d.reader(), `SELECT id, name, origin, private_key, chain, csr FROM certificates `+where,
+	defer func() { _ = sqlTx.Rollback() }()
+
+	list := []Certificate{}
+	byID := map[int64]int{}
+
+	err = each(ctx, sqlTx, `SELECT id, name, origin, private_key, chain, csr FROM certificates `+where,
 		func(s scanner) error {
 			var (
 				c          Certificate
@@ -113,11 +143,33 @@ func (d *DB) readCertificates(ctx context.Context, where string, args ...any) ([
 				return err
 			}
 
-			c.Chain, c.CSR = chain.String, csr.String
+			c.Chain, c.CSR, c.Operators = chain.String, csr.String, []string{}
+			byID[c.ID] = len(list)
 			list = append(list, c)
 
 			return nil
 		}, args...)
+	if err != nil {
+		return nil, err
+	}
+
+	err = each(ctx, sqlTx, `SELECT i.certificate_id, o.name FROM operator_ipsec i JOIN operators o ON o.id = i.operator_id
+		WHERE i.certificate_id IS NOT NULL ORDER BY o.name`, func(s scanner) error {
+		var (
+			id   int64
+			name string
+		)
+
+		if err := s.Scan(&id, &name); err != nil {
+			return err
+		}
+
+		if i, ok := byID[id]; ok {
+			list[i].Operators = append(list[i].Operators, name)
+		}
+
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}

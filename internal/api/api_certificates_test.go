@@ -117,7 +117,7 @@ func TestImportCertificate(t *testing.T) {
 	notAfter := leaf.NotAfter.UTC()
 	want := api.Certificate{
 		Name: "neutral-host", Origin: "imported", Subject: "CN=mocn.neutralhost.example",
-		SANs: []string{"mocn.neutralhost.example"}, NotAfter: &notAfter, Warnings: []string{}, Chain: chain,
+		SANs: []string{"mocn.neutralhost.example"}, NotAfter: &notAfter, Warnings: []string{}, Operators: []string{}, Chain: chain,
 	}
 
 	if got := decode[api.Certificate](t, result); !reflect.DeepEqual(got, want) {
@@ -227,7 +227,8 @@ func TestCreateCertificateErrors(t *testing.T) {
 		"both":     {map[string]any{"name": "n", "certificate_chain": chain, "private_key": keyPEM(t, key), "subject": "CN=a"}, "Give certificate_chain and private_key to import, or subject and sans to generate, not both"},
 		"no key":   {map[string]any{"name": "n", "certificate_chain": chain}, "The private key must be a single PEM block"},
 		"no chain": {map[string]any{"name": "n", "private_key": keyPEM(t, key)}, "The certificate chain holds no certificate"},
-		"no sans":  {map[string]any{"name": "n", "subject": "CN=a"}, "Sans needs at least one DNS name or IP address"},
+		"no sans":  {map[string]any{"name": "n", "subject": "CN=a,O=b"}, "Sans needs at least one DNS name or IP address"},
+		"no O":     {map[string]any{"name": "n", "subject": "CN=a", "sans": []string{"a.example"}}, "Subject needs CN, and O or DC"},
 		"mismatch": {map[string]any{"name": "n", "certificate_chain": chain, "private_key": keyPEM(t, newECKey(t))}, "The certificate does not match the private key"},
 	} {
 		if code, _, msg := a.do(t, http.MethodPost, "/api/v1/certificates", jsonBody(t, tc.body)); code != http.StatusBadRequest ||

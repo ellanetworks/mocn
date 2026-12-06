@@ -162,8 +162,38 @@ export interface Operator {
   mmes: MME[];
   amfs: AMF[];
   user_plane?: UserPlane;
+  ipsec?: IPsec;
   ue_connections?: number;
   ue_connections_by_radio?: RadioUEConnections[];
+}
+
+export interface IPsec {
+  segw: { address: string; id?: string };
+  local_id?: string;
+  auth: "certificate" | "psk";
+  certificate?: string;
+  operator_ca?: string;
+  psk?: string;
+  psk_set?: boolean;
+  inner_addresses: string[];
+  operator_networks: string[];
+  status?: IPsecStatus;
+}
+
+export interface IPsecStatus {
+  state: "up" | "connecting" | "down" | "unavailable";
+  segw_address?: string;
+  since: string;
+  reason?:
+    | "no_answer"
+    | "resolve_failed"
+    | "auth_failed"
+    | "certificate_invalid"
+    | "proposal_rejected"
+    | "config_invalid"
+    | "other";
+  error?: string;
+  peer_certificate?: { subject: string; not_after: string };
 }
 
 export interface RadioUEConnections {

@@ -1,0 +1,27 @@
+name: IPsec Integration
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  ipsec-integration:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: "go.mod"
+
+      - name: Load the SCTP kernel module
+        run: |
+          sudo modprobe sctp || { sudo apt-get update && sudo apt-get install -y "linux-modules-extra-$(uname -r)" && sudo modprobe sctp; }
+
+      - name: Run the IPsec integration tests
+        run: |
+          ipsec/integration/run.sh

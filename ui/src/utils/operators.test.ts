@@ -275,6 +275,26 @@ describe("operatorBody", () => {
       { tnl_addresses: ["10.0.0.1"] },
     ]);
   });
+
+  it("keeps IPsec without its read-only fields", () => {
+    const ipsec = {
+      segw: { address: "segw.operator-a.example" },
+      auth: "psk" as const,
+      inner_addresses: ["192.0.2.10"],
+      operator_networks: ["10.45.0.0/16"],
+    };
+    const body = operatorBody({
+      ...operator,
+      ipsec: {
+        ...ipsec,
+        psk_set: true,
+        status: { state: "up", since: "2026-12-06T10:00:00Z" },
+      },
+    });
+    expect(body.ipsec).toEqual(ipsec);
+    expect(body.ipsec).not.toHaveProperty("status");
+    expect(body.ipsec).not.toHaveProperty("psk_set");
+  });
 });
 
 describe("AMF status formatting", () => {

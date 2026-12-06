@@ -7,6 +7,7 @@ import type {
   GlobalGNBID,
   GUAMI,
   GUMMEI,
+  IPsec,
   MMEOverload,
   MMEOverloadAction,
   Operator,
@@ -377,8 +378,29 @@ export const operatorBody = (
     user_plane: merged.user_plane && {
       aggregation: merged.user_plane.aggregation,
     },
+    ipsec: merged.ipsec && ipsecBody(merged.ipsec),
   };
 };
+
+const ipsecBody = ({
+  segw,
+  local_id,
+  auth,
+  certificate,
+  operator_ca,
+  psk,
+  inner_addresses,
+  operator_networks,
+}: IPsec): IPsec => ({
+  segw,
+  local_id,
+  auth,
+  certificate,
+  operator_ca,
+  psk,
+  inner_addresses,
+  operator_networks,
+});
 
 export const coreNodesUp = ({ mmes, amfs }: Operator) => {
   const nodes = [...mmes, ...amfs];

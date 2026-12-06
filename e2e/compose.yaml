@@ -85,6 +85,8 @@ services:
       TAC: "1"
       MME_NAME: open5gs-b-mme0
       UE_NET: "10.46"
+      ELLA_INNER: 192.0.2.30/32
+      SEGW: 10.90.0.40
     volumes:
       - ./open5gs/start.sh:/start.sh:ro
       - ./open5gs/config/open5gs:/config:ro
@@ -113,6 +115,8 @@ services:
       TAC: "1"
       AMF_NAME: open5gs-amf-b
       UE_NET: "10.48"
+      ELLA_INNER: 192.0.2.30/32
+      SEGW: 10.90.0.40
     volumes:
       - ./open5gs/start-5gc.sh:/start.sh:ro
       - ./open5gs/config/5gc:/config:ro
@@ -133,6 +137,7 @@ services:
       net.ipv6.conf.all.forwarding: 1
     volumes:
       - ./mocn/mocn.yaml:/mocn.yaml:ro
+      - charon-run:/run/charon
     tmpfs:
       - /data
     ports:
@@ -144,6 +149,40 @@ services:
         ipv4_address: 10.90.1.30
       core-up:
         ipv4_address: 10.90.4.30
+      transport:
+        ipv4_address: 10.90.5.30
+
+  charon:
+    image: ella-mocn-e2e/mocn
+    restart: unless-stopped
+    depends_on: [mocn]
+    entrypoint: ["/usr/lib/ipsec/charon"]
+    cap_add: [NET_ADMIN]
+    network_mode: service:mocn
+    volumes:
+      - charon-run:/run/charon
+
+  segw:
+    image: ella-mocn-e2e/mocn
+    restart: unless-stopped
+    depends_on: [mocn]
+    entrypoint: ["/start.sh"]
+    cap_add: [NET_ADMIN]
+    environment:
+      STRONGSWAN_CONF: /strongswan.conf
+    sysctls:
+      net.ipv4.ip_forward: 1
+      net.ipv4.conf.all.rp_filter: 0
+      net.ipv4.conf.default.rp_filter: 0
+    volumes:
+      - ./segw/start.sh:/start.sh:ro
+      - ./segw/strongswan.conf:/strongswan.conf:ro
+      - ./segw/swanctl.conf:/swanctl.conf:ro
+    networks:
+      transport:
+        ipv4_address: 10.90.5.40
+      core:
+        ipv4_address: 10.90.0.40
 
   srsenb:
     image: gradiant/srsran-4g:23_11
@@ -385,3 +424,11 @@ networks:
     ipam:
       config:
         - subnet: 10.90.4.0/24
+  transport:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.90.5.0/24
+
+volumes:
+  charon-run:

@@ -8,6 +8,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/asn1"
 	"encoding/pem"
 	"errors"
 	"math/big"
@@ -333,6 +334,8 @@ func TestGenerate(t *testing.T) {
 	}{
 		{"", []string{"a.example"}},
 		{"CN=a", nil},
+		{"CN=a", []string{"a.example"}},
+		{"O=a", []string{"a.example"}},
 		{"CN=a", []string{"not a name!"}},
 		{"CN=a", []string{"fe80::1%eth0"}},
 		{"CN", []string{"a.example"}},
@@ -344,5 +347,117 @@ func TestGenerate(t *testing.T) {
 		if _, _, err := pki.Generate(tc.subject, tc.sans); !errors.Is(err, pki.ErrInvalid) {
 			t.Errorf("Generate(%q, %q) = %v, want ErrInvalid", tc.subject, tc.sans, err)
 		}
+	}
+}
+
+type atvSET []struct {
+	Type  asn1.ObjectIdentifier
+	Value asn1.RawValue
+}
+
+func TestSubjectEncoding(t *testing.T) {
+	t.Parallel()
+
+	der, err := pki.SubjectDER("CN=caf\\C3\\A9\\2C bar,O=Neutral Host,DC=example,C=GB")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var seq pkix.RDNSequence
+	if _, err := asn1.Unmarshal(der, &seq); err != nil {
+		t.Fatal(err)
+	}
+
+	var raw []atvSET
+
+	if _, err := asn1.Unmarshal(der, &raw); err != nil {
+		t.Fatal(err)
+	}
+
+	tags := make([]int, 0, len(raw))
+	for _, rdn := range raw {
+		tags = append(tags, rdn[0].Value.Tag)
+	}
+
+	if want := []int{asn1.TagPrintableString, asn1.TagIA5String, asn1.TagUTF8String, asn1.TagUTF8String}; !reflect.DeepEqual(tags, want) {
+		t.Errorf("tags = %v, want %v", tags, want)
+	}
+
+	if got := seq[3][0].Value; got != "café, bar" {
+		t.Errorf("CN = %q", got)
+	}
+
+	if !pki.SameSubject("CN=café\\, bar, O=Neutral Host, DC=example, C=GB", der) || pki.SameSubject("CN=other,O=Neutral Host,DC=example,C=GB", der) {
+		t.Error("SameSubject")
+	}
+
+	for _, bad := range []string{"CN=a+O=b", "DC=a.b", "CN=\\FF"} {
+		if _, err := pki.SubjectDER(bad); !errors.Is(err, pki.ErrInvalid) {
+			t.Errorf("SubjectDER(%q) = %v, want ErrInvalid", bad, err)
+		}
+	}
+}
+
+func TestCheckSignerStrength(t *testing.T) {
+	t.Parallel()
+
+	ca := newCA(t)
+
+	strong, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	leaf := issue(t, segTemplate(), strong, &ca)
+
+	err = pki.Check([]*x509.Certificate{leaf.cert, ca.cert}, strong.Public(), now)
+	if !errors.Is(err, pki.ErrInvalid) || !strings.Contains(err.Error(), "weaker key") {
+		t.Fatalf("Check = %v", err)
+	}
+}
+
+func TestCheckTrust(t *testing.T) {
+	t.Parallel()
+
+	ca := newCA(t)
+	key := newKey(t)
+	leaf := issue(t, segTemplate(), key, &ca)
+	self := issue(t, segTemplate(), key, nil)
+	expired := issue(t, &x509.Certificate{
+		Subject: pkix.Name{CommonName: "old CA"}, IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign,
+		NotBefore: now.AddDate(-2, 0, 0), NotAfter: now.AddDate(0, 0, -1),
+	}, newKey(t), nil)
+	noCertSign := issue(t, &x509.Certificate{
+		Subject: pkix.Name{CommonName: "CA"}, IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCRLSign,
+	}, newKey(t), nil)
+
+	if err := pki.CheckTrust([]*x509.Certificate{ca.cert, self.cert}, now); err != nil {
+		t.Fatalf("CheckTrust = %v", err)
+	}
+
+	for name, c := range map[string]*x509.Certificate{"issued leaf": leaf.cert, "expired": expired.cert, "no keyCertSign": noCertSign.cert} {
+		if err := pki.CheckTrust([]*x509.Certificate{c}, now); !errors.Is(err, pki.ErrInvalid) {
+			t.Errorf("CheckTrust(%s) = %v, want ErrInvalid", name, err)
+		}
+	}
+}
+
+func TestWarningsExtendedKeyUsage(t *testing.T) {
+	t.Parallel()
+
+	ca := newCA(t)
+
+	server := segTemplate()
+	server.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
+
+	ike := segTemplate()
+	ike.UnknownExtKeyUsage = []asn1.ObjectIdentifier{{1, 3, 6, 1, 5, 5, 7, 3, 17}}
+
+	if got := pki.Warnings(issue(t, server, newKey(t), &ca).cert); len(got) != 1 || !strings.Contains(got[0], "ipsecIKE") {
+		t.Errorf("Warnings with serverAuth = %q", got)
+	}
+
+	if got := pki.Warnings(issue(t, ike, newKey(t), &ca).cert); len(got) != 0 {
+		t.Errorf("Warnings with ipsecIKE = %q", got)
 	}
 }
