@@ -154,6 +154,9 @@ services:
 
   segw:
     image: ella-mocn-e2e/mocn
+    build:
+      context: ..
+      dockerfile: e2e/mocn/Dockerfile
     restart: unless-stopped
     depends_on: [mocn]
     entrypoint: ["/start.sh"]

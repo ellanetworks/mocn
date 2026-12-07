@@ -29,11 +29,11 @@ func main() {
 }
 
 func run(dir, crlURL string) error {
-	if _, err := os.Stat(filepath.Join(dir, "ca.pem")); err == nil {
+	if _, err := os.Stat(filepath.Join(dir, "ca.pem")); err == nil { // #nosec G703
 		return nil
 	}
 
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil { // #nosec G301 G703
 		return err
 	}
 
@@ -97,7 +97,7 @@ func run(dir, crlURL string) error {
 	}
 
 	for name, data := range files {
-		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil { //nolint:gosec
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil { // #nosec G306 G703
 			return err
 		}
 	}

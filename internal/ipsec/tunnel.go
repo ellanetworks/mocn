@@ -1,7 +1,7 @@
 package ipsec
 
 import (
-	"crypto/sha1" //nolint:gosec
+	"crypto/sha1" // #nosec G505
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/asn1"
@@ -201,7 +201,7 @@ func keyID(cert *x509.Certificate) (string, error) {
 		return "", err
 	}
 
-	sum := sha1.Sum(spki.PublicKey.Bytes) //nolint:gosec
+	sum := sha1.Sum(spki.PublicKey.Bytes) // #nosec G401
 
 	return hex.EncodeToString(sum[:]), nil
 }
@@ -231,7 +231,7 @@ func (t tunnel) conn(remote netip.Addr) (*vici.Message, error) {
 	local, remoteAuth := vici.NewMessage(), vici.NewMessage()
 
 	set := func(m *vici.Message, kv ...any) error {
-		for i := 0; i < len(kv); i += 2 {
+		for i := 0; i+1 < len(kv); i += 2 {
 			if err := m.Set(kv[i].(string), kv[i+1]); err != nil {
 				return err
 			}

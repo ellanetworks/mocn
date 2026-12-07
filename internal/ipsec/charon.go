@@ -96,7 +96,7 @@ func (c Charon) runOnce(ctx context.Context) error {
 		return err
 	}
 
-	cmd := exec.CommandContext(ctx, c.Path) //nolint:gosec
+	cmd := exec.CommandContext(ctx, c.Path) // #nosec G204
 
 	cmd.Env = append(os.Environ(), "STRONGSWAN_CONF="+conf)
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
@@ -138,7 +138,7 @@ func WriteCharonConfig(socket string) (string, error) {
 	}
 
 	path := filepath.Join(dir, "strongswan.conf")
-	if err := os.WriteFile(path, []byte(b.String()), 0o640); err != nil {
+	if err := os.WriteFile(path, []byte(b.String()), 0o600); err != nil {
 		return "", err
 	}
 
