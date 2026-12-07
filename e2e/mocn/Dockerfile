@@ -23,7 +23,7 @@ RUN /src/ipsec/build.sh /strongswan
 
 FROM debian:trixie-slim
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates iproute2 tcpdump procps libssl3t64 libcurl4t64 libldap2 \
+ && apt-get install -y --no-install-recommends ca-certificates ethtool iproute2 tcpdump procps libssl3t64 libcurl4t64 libldap2 \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=charon /strongswan/ /
 COPY --from=build /mocn /usr/local/bin/mocn

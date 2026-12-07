@@ -101,6 +101,8 @@ type Manager struct {
 	gen     int
 	life    context.Context
 
+	linkMu sync.Mutex
+
 	mu        sync.RWMutex
 	connected bool
 	since     time.Time
@@ -187,13 +189,45 @@ func New(cfg Config) *Manager {
 	}
 }
 
-func (m *Manager) Reconcile(context.Context) error {
+func (m *Manager) Reconcile(ctx context.Context) error {
+	err := m.fence(ctx)
+
 	select {
 	case m.trigger <- struct{}{}:
 	default:
 	}
 
-	return nil
+	return err
+}
+
+// TS 33.210 clause 5.2.1
+func (m *Manager) fence(ctx context.Context) error {
+	ops, err := m.cfg.Operators(ctx)
+	if err != nil {
+		return fmt.Errorf("read the operators for IPsec: %w", err)
+	}
+
+	var errs []error
+
+	for _, o := range ops {
+		l, ok := linkOf(o)
+		if !ok {
+			continue
+		}
+
+		if err := m.ensureLink(l); err != nil {
+			errs = append(errs, fmt.Errorf("set up interface %s of operator %s: %w", l.Name, o.Name, err))
+		}
+	}
+
+	return errors.Join(errs...)
+}
+
+func (m *Manager) ensureLink(l link) error {
+	m.linkMu.Lock()
+	defer m.linkMu.Unlock()
+
+	return m.cfg.links.Ensure(l)
 }
 
 func (m *Manager) Status(operatorID int64) (Status, bool) {
@@ -454,7 +488,7 @@ func (m *Manager) pass(ctx context.Context, c client) {
 		}
 	}
 
-	if err := m.cleanup(ctx, c, desired); err != nil {
+	if err := m.cleanup(ctx, c, desired, names); err != nil {
 		m.cfg.Logger.ErrorContext(ctx, "failed to remove IPsec tunnels of deleted operators", slog.Any("error", err))
 	}
 
@@ -563,7 +597,7 @@ func (m *Manager) publish(names map[int64]string) {
 	m.mu.Unlock()
 }
 
-func (m *Manager) cleanup(ctx context.Context, c client, desired map[int64]tunnel) error {
+func (m *Manager) cleanup(ctx context.Context, c client, desired map[int64]tunnel, configured map[int64]string) error {
 	var errs []error
 
 	conns, err := c.Call(ctx, "get-conns", nil)
@@ -612,11 +646,15 @@ func (m *Manager) cleanup(ctx context.Context, c client, desired map[int64]tunne
 	}
 
 	keep := map[string]bool{}
-	for id := range desired {
+	for id := range configured {
 		keep[linkName(id)] = true
 	}
 
-	if err := m.cfg.links.Prune(keep); err != nil {
+	m.linkMu.Lock()
+	err = m.cfg.links.Prune(keep)
+	m.linkMu.Unlock()
+
+	if err != nil {
 		errs = append(errs, err)
 	}
 
@@ -740,7 +778,7 @@ func (m *Manager) tunnel(ctx context.Context, c client, st *tunnelState, t tunne
 }
 
 func (m *Manager) prepare(ctx context.Context, c client, st *tunnelState, t tunnel) error {
-	if err := m.cfg.links.Ensure(t.link(st.addr)); err != nil {
+	if err := m.ensureLink(t.link(st.addr)); err != nil {
 		return fmt.Errorf("set up interface %s: %w", linkName(t.OperatorID), err)
 	}
 

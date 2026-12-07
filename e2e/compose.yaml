@@ -124,6 +124,26 @@ services:
       core:
         ipv4_address: 10.90.0.13
 
+  open5gs-b-offload:
+    image: ella-mocn-e2e/mocn
+    build:
+      context: ..
+      dockerfile: e2e/mocn/Dockerfile
+    network_mode: service:open5gs-b
+    cap_add: [NET_ADMIN]
+    entrypoint: ["ethtool", "-K", "eth0", "tx-checksum-sctp", "off"]
+    restart: "no"
+
+  open5gs-5g-b-offload:
+    image: ella-mocn-e2e/mocn
+    build:
+      context: ..
+      dockerfile: e2e/mocn/Dockerfile
+    network_mode: service:open5gs-5g-b
+    cap_add: [NET_ADMIN]
+    entrypoint: ["ethtool", "-K", "eth0", "tx-checksum-sctp", "off"]
+    restart: "no"
+
   mocn:
     image: ella-mocn-e2e/mocn
     build:
@@ -158,7 +178,13 @@ services:
       context: ..
       dockerfile: e2e/mocn/Dockerfile
     restart: unless-stopped
-    depends_on: [mocn]
+    depends_on:
+      mocn:
+        condition: service_started
+      open5gs-b-offload:
+        condition: service_completed_successfully
+      open5gs-5g-b-offload:
+        condition: service_completed_successfully
     entrypoint: ["/start.sh"]
     cap_add: [NET_ADMIN]
     environment:

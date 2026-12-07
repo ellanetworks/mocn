@@ -140,6 +140,10 @@ func Run(ctx context.Context, cfg Config) (err error) {
 
 	charon := ipsec.Charon{Path: ipsec.CharonPath, Socket: ipsec.DefaultSocket(), Logger: cfg.Logger}
 
+	if err := tunnels.Reconcile(ctx); err != nil {
+		cfg.Logger.ErrorContext(ctx, "failed to set up the IPsec interfaces of the operators", slog.Any("error", err))
+	}
+
 	gatewayCtx, stopGateways := context.WithCancel(ctx)
 	defer stopGateways()
 

@@ -28,6 +28,19 @@ type IPsec struct {
 	OperatorNetworks []netip.Prefix
 }
 
+func (p *IPsec) Path() string {
+	if p == nil {
+		return ""
+	}
+
+	parts := []string{p.InnerIPv4.String(), p.InnerIPv6.String()}
+	for _, n := range p.OperatorNetworks {
+		parts = append(parts, n.String())
+	}
+
+	return strings.Join(parts, ",")
+}
+
 func insertIPsec(ctx context.Context, tx querier, operatorID int64, p *IPsec) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM operator_ipsec WHERE operator_id = ?`, operatorID); err != nil {
 		return err

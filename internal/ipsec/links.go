@@ -60,6 +60,10 @@ func (netlinkLinks) Ensure(want link) error {
 
 	mtu := outerMTU(want.Via)
 
+	if l != nil && !want.Via.IsValid() {
+		mtu = l.Attrs().MTU
+	}
+
 	if l == nil {
 		if err := netlink.LinkAdd(&netlink.Xfrmi{LinkAttrs: netlink.LinkAttrs{Name: want.Name, MTU: mtu}, Ifid: want.IfID}); err != nil {
 			if errors.Is(err, unix.EEXIST) {

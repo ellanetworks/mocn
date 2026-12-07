@@ -1,6 +1,7 @@
 package s1_test
 
 import (
+	"net/netip"
 	"reflect"
 	"strings"
 	"sync/atomic"
@@ -514,6 +515,30 @@ func assertSetupAttempts(t *testing.T, h *harness, want map[string]float64) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("setup attempts = %v, want %v", got, want)
 	}
+}
+
+func TestMMERedialsWhenIPsecChanges(t *testing.T) {
+	t.Parallel()
+
+	skipWithoutSCTP(t)
+
+	mmeListener := listenMME(t, "127.0.0.6")
+	h := startGateway(t, mmeListener.Port(), operatorA("127.0.0.6"))
+	mme := mmeListener.Accept(t)
+
+	o := operatorA("127.0.0.6")
+	o.IPsec = &db.IPsec{
+		SeGWAddress: "203.0.113.1", Auth: db.IPsecPSK, InnerIPv4: netip.MustParseAddr("192.0.2.10"),
+		OperatorNetworks: []netip.Prefix{netip.MustParsePrefix("127.0.0.6/32")},
+	}
+	h.Ops.Set(o)
+
+	if err := h.gw.Reconcile(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	mme.Closed(t)
+	mmeListener.Accept(t)
 }
 
 func TestMMEReconnectsAndFollowsConfig(t *testing.T) {

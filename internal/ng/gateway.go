@@ -129,7 +129,8 @@ func (protocol) Nodes(o db.Operator) []assoc.Node[gnbConfig] {
 
 	for _, m := range o.AMFs {
 		nodes = append(nodes, assoc.Node[gnbConfig]{
-			Key:   fmt.Sprintf("%d|%s|%d|%d|%s", o.ID, gnbID.PLMN, gnbID.Length, gnbID.ID, strings.Join(m.TNLAddresses, ",")),
+			Key: fmt.Sprintf("%d|%s|%d|%d|%s|%s", o.ID, gnbID.PLMN, gnbID.Length, gnbID.ID, strings.Join(m.TNLAddresses, ","),
+				o.IPsec.Path()),
 			Addrs: m.TNLAddresses,
 			SetupRequest: func(want gnbConfig) ([]byte, error) {
 				return ngSetupRequest(gnbID, want)

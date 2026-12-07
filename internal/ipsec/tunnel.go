@@ -89,6 +89,28 @@ func operatorIDOf(conn string) (int64, bool) {
 	return id, err == nil
 }
 
+func innerOf(p *db.IPsec) []netip.Addr {
+	var inner []netip.Addr
+
+	for _, a := range []netip.Addr{p.InnerIPv4, p.InnerIPv6} {
+		if a.IsValid() {
+			inner = append(inner, a)
+		}
+	}
+
+	return inner
+}
+
+func linkOf(o db.Operator) (link, bool) {
+	if o.IPsec == nil || o.ID <= 0 || o.ID > maxOperatorID {
+		return link{}, false
+	}
+
+	t := tunnel{OperatorID: o.ID, Inner: innerOf(o.IPsec), Networks: o.IPsec.OperatorNetworks}
+
+	return t.link(netip.Addr{}), true
+}
+
 func tunnelOf(o db.Operator) (tunnel, error) {
 	p := o.IPsec
 
@@ -101,11 +123,7 @@ func tunnelOf(o db.Operator) (tunnel, error) {
 		PSK: p.PSK, Networks: p.OperatorNetworks,
 	}
 
-	for _, a := range []netip.Addr{p.InnerIPv4, p.InnerIPv6} {
-		if a.IsValid() {
-			t.Inner = append(t.Inner, a)
-		}
-	}
+	t.Inner = innerOf(p)
 
 	if p.Auth != db.IPsecCertificate {
 		if t.SeGWID == "" {

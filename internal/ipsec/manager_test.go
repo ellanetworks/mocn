@@ -572,6 +572,52 @@ func TestCertificateProblem(t *testing.T) {
 	}
 }
 
+func TestFenceWithoutTunnel(t *testing.T) {
+	t.Parallel()
+
+	o := pskOperator(3, "A", "203.0.113.1", "10.45.0.0/16")
+	o.IPsec.Auth, o.IPsec.PSK = db.IPsecCertificate, ""
+	h := newHarness(t, o)
+	h.m.setConnected(false)
+
+	if err := h.m.Reconcile(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	want := link{
+		Name: "mocnx3", IfID: 0x4D500003, Addrs: []netip.Addr{netip.MustParseAddr("192.0.2.10")},
+		Routes: []route{{Dst: netip.MustParsePrefix("10.45.0.0/16"), Src: netip.MustParseAddr("192.0.2.10")}},
+	}
+	if got := h.links.links["mocnx3"]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("link = %+v, want %+v", got, want)
+	}
+
+	h.m.setConnected(true)
+	h.pass(t)
+
+	if _, ok := h.links.links["mocnx3"]; !ok {
+		t.Fatal("the pass removed the interface of an operator without a certificate")
+	}
+
+	h.ops = nil
+	h.pass(t)
+
+	if _, ok := h.links.links["mocnx3"]; ok {
+		t.Fatal("the interface of a deleted operator is kept")
+	}
+}
+
+func TestFenceError(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t, pskOperator(3, "A", "203.0.113.1", "10.45.0.0/16"))
+	h.links.err = errors.New("operation not permitted")
+
+	if err := h.m.Reconcile(t.Context()); err == nil || !strings.Contains(err.Error(), "mocnx3") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 func TestUnavailable(t *testing.T) {
 	t.Parallel()
 

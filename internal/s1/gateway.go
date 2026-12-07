@@ -129,7 +129,8 @@ func (protocol) Nodes(o db.Operator) []assoc.Node[enbConfig] {
 
 	for _, m := range o.MMEs {
 		nodes = append(nodes, assoc.Node[enbConfig]{
-			Key:   fmt.Sprintf("%d|%s|%s|%d|%s", o.ID, enbID.PLMN, enbID.Type, enbID.ID, strings.Join(m.TNLAddresses, ",")),
+			Key: fmt.Sprintf("%d|%s|%s|%d|%s|%s", o.ID, enbID.PLMN, enbID.Type, enbID.ID, strings.Join(m.TNLAddresses, ","),
+				o.IPsec.Path()),
 			Addrs: m.TNLAddresses,
 			SetupRequest: func(want enbConfig) ([]byte, error) {
 				return s1SetupRequest(enbID, want)
