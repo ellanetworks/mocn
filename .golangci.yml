@@ -32,3 +32,6 @@ formatters:
     - gci
     - gofmt
     - gofumpt
+run:
+  build-tags:
+    - integration

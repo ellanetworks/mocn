@@ -34,7 +34,7 @@ This path returns the entries, `any` first, then sorted by ref.
 | `global_gnb_id` | object  | Global gNB ID, as in [Radios](radios.md#response-fields). Absent for an eNB and for `any`. |
 | `addresses`     | array   | IP addresses and prefixes the radio connects from. Empty: any address. |
 | `plmns`         | array   | PLMNs the radio broadcasts, each with `mcc` and `mnc`. Empty: any PLMN. |
-| `tacs`          | array   | TACs the radio announces: 6 lower-case hexadecimal digits. Empty: any TAC. |
+| `tacs`          | array   | TACs the radio announces, in hexadecimal. Empty: any TAC. |
 
 ### Sample Response
 
@@ -88,12 +88,12 @@ This path returns the entry as [Get an Allowlist Entry](#get-an-allowlist-entry)
 
 | Field           | Type    | Required | Description |
 | --------------- | ------- | -------- | ----------- |
-| `any_radio`     | boolean | No       | Default `false`. Exactly one of `any_radio` set to `true`, `global_enb_id` and `global_gnb_id`. At most one entry has `any_radio` set to `true`. |
-| `global_enb_id` | object  | No       | `plmn`, `enb_id_type` (`macro`, `home`, `short_macro` or `long_macro`) and `enb_id`. |
-| `global_gnb_id` | object  | No       | `plmn`, `gnb_id` and `bit_length` (`22` to `32`). |
-| `addresses`     | array   | No       | 0 to 16 IP addresses or prefixes, without host bits, not overlapping. |
-| `plmns`         | array   | No       | 0 to 12 PLMNs, each listed once. |
-| `tacs`          | array   | No       | 0 to 256 TACs, 6 hexadecimal digits each, each listed once. At most `00ffff` for an eNB. |
+| `any_radio`     | boolean | No       | Whether the entry matches any radio, instead of `global_enb_id` or `global_gnb_id`. Default `false`. |
+| `global_enb_id` | object  | No       | The radio's Global eNB ID, as in [Radios](radios.md#response-fields). |
+| `global_gnb_id` | object  | No       | The radio's Global gNB ID, as in [Radios](radios.md#response-fields). |
+| `addresses`     | array   | No       | IP addresses and prefixes the radio connects from. Empty: any address. |
+| `plmns`         | array   | No       | PLMNs the radio broadcasts. Empty: any PLMN. |
+| `tacs`          | array   | No       | TACs the radio announces, in hexadecimal. Empty: any TAC. |
 
 ### Sample Request
 

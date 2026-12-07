@@ -17,9 +17,11 @@ import (
 	"github.com/ellanetworks/mocn/internal/config"
 	"github.com/ellanetworks/mocn/internal/db"
 	"github.com/ellanetworks/mocn/internal/gtpu"
+	"github.com/ellanetworks/mocn/internal/ipsec"
 	"github.com/ellanetworks/mocn/internal/metrics"
 	"github.com/ellanetworks/mocn/internal/ng"
 	"github.com/ellanetworks/mocn/internal/oidc"
+	"github.com/ellanetworks/mocn/internal/pki"
 	"github.com/ellanetworks/mocn/internal/s1"
 	"github.com/ellanetworks/mocn/internal/tracing"
 	"github.com/ellanetworks/mocn/version"
@@ -132,6 +134,16 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		Plane: plane,
 	})
 
+	tunnels := ipsec.New(ipsec.Config{
+		Socket: ipsec.DefaultSocket(), Operators: database.ListOperators, Logger: cfg.Logger,
+	})
+
+	charon := ipsec.Charon{Path: ipsec.CharonPath, Socket: ipsec.DefaultSocket(), Logger: cfg.Logger}
+
+	if err := tunnels.Reconcile(ctx); err != nil {
+		cfg.Logger.ErrorContext(ctx, "failed to set up the IPsec interfaces of the operators", slog.Any("error", err))
+	}
+
 	gatewayCtx, stopGateways := context.WithCancel(ctx)
 	defer stopGateways()
 
@@ -139,27 +151,31 @@ func Run(ctx context.Context, cfg Config) (err error) {
 
 	gateways.Go(func() { s1Gateway.Run(gatewayCtx) })
 	gateways.Go(func() { ngGateway.Run(gatewayCtx) })
+	gateways.Go(func() { tunnels.Run(gatewayCtx) })
+	gateways.Go(func() { charon.Run(gatewayCtx) })
 
 	defer func() {
 		stopGateways()
 		gateways.Wait()
 	}()
 
-	store := reconciling{DB: database, gateways: []reconciler{userPlane, s1Gateway, ngGateway}, logger: cfg.Logger}
+	store := reconciling{DB: database, gateways: []reconciler{tunnels, userPlane, s1Gateway, ngGateway}, logger: cfg.Logger}
 
 	srv := &http.Server{
 		Handler: api.NewHandler(api.Config{
 			Frontend:       cfg.Frontend,
 			Ready:          readiness(database, cfg.Logger),
-			Metrics:        newRegistry(database, requests, append(m.Collectors(s1Gateway, ngGateway), plane.Collectors()...)),
+			Metrics:        newRegistry(database, requests, append(m.Collectors(s1Gateway, ngGateway), append(plane.Collectors(), tunnels)...)),
 			Requests:       requests,
 			Auth:           database,
 			OIDC:           oidc.NewLive(database, oidcSettings),
 			OIDCCookieKey:  func() []byte { return secrets.OIDCCookieKey },
 			Operators:      store,
 			RadioAllowlist: store,
+			Certificates:   store,
 			UserPlane:      cfg.UserPlane.Enabled,
 			Plane:          plane,
+			IPsec:          tunnels,
 			S1:             s1Gateway,
 			NG:             ngGateway,
 			SecureCookie:   cfg.TLS != nil,
@@ -295,6 +311,21 @@ func newRegistry(database *db.DB, requests *api.RequestMetrics, gateways []prome
 	registry.MustRegister(database.Collectors()...)
 	registry.MustRegister(requests.Collectors()...)
 	registry.MustRegister(gateways...)
+	registry.MustRegister(pki.ExpiryCollector{Chains: func(ctx context.Context) (map[string]string, error) {
+		ops, err := database.ListOperators(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		chains := make(map[string]string, len(ops))
+		for _, o := range ops {
+			if o.Certificate != nil {
+				chains[o.Name] = o.Certificate.Chain
+			}
+		}
+
+		return chains, nil
+	}})
 
 	return registry
 }
@@ -384,6 +415,15 @@ func (r reconciling) UpdateAllowedRadio(ctx context.Context, radio db.AllowedRad
 
 func (r reconciling) DeleteAllowedRadio(ctx context.Context, ref string) error {
 	err := r.DB.DeleteAllowedRadio(ctx, ref)
+	if err == nil {
+		r.reconcile(ctx)
+	}
+
+	return err
+}
+
+func (r reconciling) SaveIPsecCertificate(ctx context.Context, operatorID int64, c db.OperatorCertificate) error {
+	err := r.DB.SaveIPsecCertificate(ctx, operatorID, c)
 	if err == nil {
 		r.reconcile(ctx)
 	}

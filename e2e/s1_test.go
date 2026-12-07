@@ -10,9 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -41,6 +43,7 @@ type lab struct {
 	imsi     string
 	ueNet    string
 	pagedUE  bool
+	ipsec    map[string]any
 }
 
 var labs = []lab{
@@ -53,6 +56,10 @@ var labs = []lab{
 		operator: "open5gs-b", plmn: plmn{MCC: "001", MNC: "02"}, enbID: 2, gnbID: 2, mme: "10.90.0.11", amf: "10.90.0.13",
 		core: "open5gs-b", coreLog: open5gsMMELog("open5gs-b"), dn: "10.46.0.1", dnHost: "open5gs-b", enb: "srsenb-b",
 		radio: "eNB:001-02:MacroeNB-0019c", srsue: "srsue-b", imsi: "001020000000002", ueNet: "10.46.", pagedUE: true,
+		ipsec: map[string]any{
+			"segw": map[string]string{"address": "10.90.5.40", "id": "segw.e2e.example"}, "auth": "certificate",
+			"inner_addresses": []string{"192.0.2.30"}, "operator_networks": []string{"10.90.0.11", "10.90.0.13"},
+		},
 	},
 }
 
@@ -79,12 +86,33 @@ var ellaCoreLog = coreLog{
 func open5gsMMELog(core string) coreLog {
 	return coreLog{
 		args:           []string{"exec", "-T", core, "cat", "/var/log/open5gs/mme.log"},
-		accepted:       []string{"eNB-S1 accepted[10.90.0.30]"},
+		accepted:       []string{"eNB-S1 accepted[192.0.2.30]"},
 		attached:       []string{"[{imsi}] Attach complete"},
 		idle:           []string{"Number of eNB-UEs is now 0"},
 		serviceRequest: []string{"[{imsi}] Service request"},
 		detached:       []string{"Detach request"},
 	}
+}
+
+type labPKI struct {
+	ca, chain, key string
+}
+
+func readLabPKI(t *testing.T) labPKI {
+	t.Helper()
+
+	read := func(name string) string {
+		data, err := os.ReadFile(filepath.Join(".pki", name))
+		if err != nil {
+			t.Fatalf("read the lab PKI: %v", err)
+		}
+
+		return string(data)
+	}
+
+	ca := read("ca.pem")
+
+	return labPKI{ca: ca, chain: read("mocn.pem") + ca, key: read("mocn.key")}
 }
 
 type client struct {
@@ -221,6 +249,14 @@ type operator struct {
 	GlobalGNBID *globalGNBID `json:"global_gnb_id"`
 	MMEs        []coreNode   `json:"mmes"`
 	AMFs        []coreNode   `json:"amfs"`
+	IPsec       *ipsec       `json:"ipsec,omitempty"`
+}
+
+type ipsec struct {
+	Status *struct {
+		State string `json:"state"`
+		Error string `json:"error"`
+	} `json:"status"`
 }
 
 type ueConnection struct {
@@ -411,14 +447,22 @@ func setUp(ctx context.Context, t *testing.T) *client {
 
 	c.token = login.Token
 
+	pki := readLabPKI(t)
+
 	for _, l := range labs {
-		op := operator{
-			Name:        l.operator,
-			PLMNs:       []plmn{l.plmn},
-			GlobalENBID: &globalENBID{PLMN: l.plmn, ENBIDType: "macro", ENBID: l.enbID},
-			GlobalGNBID: &globalGNBID{PLMN: l.plmn, GNBID: l.gnbID, BitLength: 22},
-			MMEs:        []coreNode{{TNLAddresses: []string{l.mme}}},
-			AMFs:        []coreNode{{TNLAddresses: []string{l.amf}}},
+		op := map[string]any{
+			"name":          l.operator,
+			"plmns":         []plmn{l.plmn},
+			"global_enb_id": &globalENBID{PLMN: l.plmn, ENBIDType: "macro", ENBID: l.enbID},
+			"global_gnb_id": &globalGNBID{PLMN: l.plmn, GNBID: l.gnbID, BitLength: 22},
+			"mmes":          []coreNode{{TNLAddresses: []string{l.mme}}},
+			"amfs":          []coreNode{{TNLAddresses: []string{l.amf}}},
+		}
+
+		if l.ipsec != nil {
+			ipsec := maps.Clone(l.ipsec)
+			ipsec["operator_ca"] = pki.ca
+			op["ipsec"] = ipsec
 		}
 
 		status, err = c.do(ctx, http.MethodPost, "/api/v1/operators", op, nil)
@@ -428,6 +472,13 @@ func setUp(ctx context.Context, t *testing.T) *client {
 
 		if err != nil {
 			t.Fatalf("configure operator %s: %v", l.operator, err)
+		}
+
+		if l.ipsec != nil {
+			body := map[string]string{"certificate_chain": pki.chain, "private_key": pki.key}
+			if _, err := c.do(ctx, http.MethodPut, "/api/v1/operators/"+l.operator+"/ipsec/certificate", body, nil); err != nil {
+				t.Fatalf("install the lab certificate for %s: %v", l.operator, err)
+			}
 		}
 	}
 
@@ -477,6 +528,21 @@ func TestS1Setup(t *testing.T) {
 		if _, err := c.do(ctx, http.MethodGet, "/api/v1/radios/"+l.radio, nil, &one); err != nil ||
 			one.Ref != l.radio || one.State != "up" {
 			t.Fatalf("GET radio by ref = %+v, %v", one, err)
+		}
+
+		if l.ipsec != nil {
+			eventually(ctx, t, l.operator+" IPsec up", 60*time.Second, func() error {
+				var got operator
+				if _, err := c.do(ctx, http.MethodGet, "/api/v1/operators/"+l.operator, nil, &got); err != nil {
+					return err
+				}
+
+				if got.IPsec == nil || got.IPsec.Status == nil || got.IPsec.Status.State != "up" {
+					return fmt.Errorf("IPsec not up: %+v", got.IPsec)
+				}
+
+				return nil
+			})
 		}
 
 		eventually(ctx, t, l.operator+" MME up", 120*time.Second, func() error {

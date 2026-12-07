@@ -118,6 +118,12 @@ func operatorOf(params Operator, cfg Config) (db.Operator, error) {
 		return db.Operator{}, err
 	}
 
+	if params.IPsec != nil {
+		if o.IPsec, err = ipsecOf(*params.IPsec, o); err != nil {
+			return db.Operator{}, err
+		}
+	}
+
 	return o, nil
 }
 

@@ -14,7 +14,6 @@ const detailPath = (name: string) =>
   new RegExp(`/operators/${encodeURIComponent(name)}$`);
 
 const LTE = "4G Gateway Identity (Global eNB ID)";
-const NR = "5G Gateway Identity (Global gNB ID)";
 
 const heading = (name: string) => new RegExp(`^Operators\\s*/\\s*${name}$`);
 
@@ -46,7 +45,7 @@ test.describe("Admin", () => {
   }) => {
     const token = await adminToken(request);
     const saved = async (message: string) => {
-      await expect(page.getByText(message)).toBeVisible();
+      await expect(page.getByText(message).first()).toBeVisible();
       await expect(page.getByRole("dialog")).toHaveCount(0);
     };
     const nodes = page.getByRole("grid", { name: /^Core Network Nodes/ });
@@ -66,9 +65,6 @@ test.describe("Admin", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: heading(NAME) }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Edit", exact: true }),
-    ).toHaveCount(0);
     const add = page.getByRole("button", {
       name: "Add Core Node",
       exact: true,
@@ -91,29 +87,25 @@ test.describe("Admin", () => {
     ).toBeVisible();
     await expect(overview.getByText("Not set")).toHaveCount(2);
 
-    const editIdentity = async (label: string, title: string) => {
-      await overview.getByRole("button", { name: `Edit ${label}` }).click();
-      return page.getByRole("dialog", { name: title });
+    const editOperator = async () => {
+      await page.getByRole("button", { name: "Edit Overview" }).click();
+      return page.getByRole("dialog", { name: "Edit Operator" });
     };
 
-    dialog = await editIdentity(LTE, "Edit 4G Gateway Identity");
+    dialog = await editOperator();
     await dialog.getByRole("switch", { name: "Set a Global eNB ID" }).click();
     await dialog.getByRole("textbox", { name: "eNB ID" }).fill("1048576");
     await dialog.getByRole("textbox", { name: "eNB ID" }).blur();
     await expect(dialog.getByText("0 to 1048575")).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
     await dialog.getByRole("textbox", { name: "eNB ID" }).fill("703710");
-    await assertNoA11yViolations(page, "Edit 4G Gateway Identity dialog");
-    await dialog.getByRole("button", { name: "Save" }).click();
-    await saved("4G gateway identity saved successfully.");
-
-    dialog = await editIdentity(NR, "Edit 5G Gateway Identity");
     await dialog.getByRole("switch", { name: "Set a Global gNB ID" }).click();
     await dialog
       .getByRole("textbox", { name: "gNB ID", exact: true })
       .fill("74565");
+    await assertNoA11yViolations(page, "Edit Operator dialog");
     await dialog.getByRole("button", { name: "Save" }).click();
-    await saved("5G gateway identity saved successfully.");
+    await saved("Operator saved successfully.");
     await expect(
       overview.getByText("901-71 · Macro (20 bits) · 703710"),
     ).toBeVisible();
@@ -155,7 +147,7 @@ test.describe("Admin", () => {
     await dialog.getByRole("button", { name: "Close" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
-    dialog = await editIdentity(LTE, "Edit 4G Gateway Identity");
+    dialog = await editOperator();
     const enbSwitch = dialog.getByRole("switch", {
       name: "Set a Global eNB ID",
     });
@@ -170,10 +162,10 @@ test.describe("Admin", () => {
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
-    dialog = await editIdentity(NR, "Edit 5G Gateway Identity");
+    dialog = await editOperator();
     await dialog.getByRole("switch", { name: "Set a Global gNB ID" }).click();
     await dialog.getByRole("button", { name: "Save" }).click();
-    await saved("5G gateway identity saved successfully.");
+    await saved("Operator saved successfully.");
     await expect(overview.getByText("Not set")).toHaveCount(1);
     await add.click();
     dialog = page.getByRole("dialog", { name: "Add Core Node" });
@@ -197,13 +189,13 @@ test.describe("Admin", () => {
     await saved("MME deleted successfully.");
     await expect(nodes).toContainText("No core network nodes.");
 
-    dialog = await editIdentity(NR, "Edit 5G Gateway Identity");
+    dialog = await editOperator();
     await dialog.getByRole("switch", { name: "Set a Global gNB ID" }).click();
     await dialog
       .getByRole("textbox", { name: "gNB ID", exact: true })
       .fill("74565");
     await dialog.getByRole("button", { name: "Save" }).click();
-    await saved("5G gateway identity saved successfully.");
+    await saved("Operator saved successfully.");
     await expect(overview.getByText("901-71 · 74565 (22 bits)")).toBeVisible();
 
     await add.click();
@@ -221,14 +213,12 @@ test.describe("Admin", () => {
       .filter({ hasText: "PWS Operator" });
     await expect(pwsRow).toContainText("No");
     await expect(page.getByRole("switch")).toHaveCount(0);
-    await overview.getByRole("button", { name: "Edit PWS Operator" }).click();
-    dialog = page.getByRole("dialog", { name: "Edit PWS Operator" });
-    await assertNoA11yViolations(page, "Edit PWS Operator dialog");
+    dialog = await editOperator();
     const pws = dialog.getByRole("switch", { name: "PWS operator" });
     await expect(pws).not.toBeChecked();
     await pws.click();
-    await dialog.getByRole("button", { name: "Update" }).click();
-    await saved("PWS operator updated successfully.");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await saved("Operator saved successfully.");
     await expect(pwsRow).toContainText("Yes");
 
     expect(
@@ -251,11 +241,10 @@ test.describe("Admin", () => {
       amfs: [{ tnl_addresses: ["10.0.1.1"] }],
     });
 
-    await page.getByRole("button", { name: "Edit Name" }).click();
-    dialog = page.getByRole("dialog", { name: "Rename Operator" });
+    dialog = await editOperator();
     await dialog.getByRole("textbox", { name: "Name" }).fill(RENAMED);
-    await dialog.getByRole("button", { name: "Rename" }).click();
-    await saved("Operator renamed successfully.");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await saved("Operator saved successfully.");
     await expect(page).toHaveURL(detailPath(RENAMED));
     await expect(
       page.getByRole("heading", { level: 1, name: heading(RENAMED) }),
@@ -323,10 +312,10 @@ test.describe("Read Only", () => {
       page.getByRole("heading", { level: 1, name: heading(READ_ONLY_NAME) }),
     ).toBeVisible();
     await expect(page.getByText("Not set")).toHaveCount(2);
-    await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: `Edit ${LTE}` })).toHaveCount(
-      0,
-    );
+    await expect(page.getByRole("main").getByRole("button")).toHaveCount(1);
+    await expect(
+      page.getByRole("button", { name: "Certificate actions" }),
+    ).toBeVisible();
     await expect(page.getByRole("switch")).toHaveCount(0);
   });
 });

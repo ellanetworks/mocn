@@ -23,6 +23,7 @@ var (
 	ErrTooManyPLMNs      = errors.New("too many PLMNs")
 	ErrInvalid           = errors.New("invalid")
 	ErrConstraintCheck   = errors.New("check constraint violated")
+	ErrOverlap           = errors.New("overlap")
 )
 
 type DB struct {
@@ -214,6 +215,39 @@ var migrations = []string{
 		radio_id INTEGER NOT NULL REFERENCES radio_allowlist (id) ON DELETE CASCADE,
 		tac INTEGER NOT NULL CHECK (tac >= 0 AND tac < 1 << 24),
 		UNIQUE (radio_id, tac)
+	);`,
+	`CREATE TABLE operator_ipsec (
+		operator_id INTEGER PRIMARY KEY REFERENCES operators (id) ON DELETE CASCADE,
+		segw_address TEXT NOT NULL CHECK (segw_address != ''),
+		segw_id TEXT CHECK (segw_id != ''),
+		local_id TEXT CHECK (local_id != ''),
+		auth TEXT NOT NULL CHECK (auth IN ('certificate', 'psk')),
+		operator_ca TEXT CHECK (operator_ca != ''),
+		psk TEXT CHECK (length(psk) >= 16),
+		inner_ipv4 TEXT UNIQUE CHECK (inner_ipv4 != ''),
+		inner_ipv6 TEXT UNIQUE CHECK (inner_ipv6 != ''),
+		CHECK (inner_ipv4 IS NOT NULL OR inner_ipv6 IS NOT NULL),
+		CHECK (CASE auth
+			WHEN 'certificate' THEN operator_ca IS NOT NULL AND segw_id IS NOT NULL AND psk IS NULL
+			ELSE operator_ca IS NULL AND psk IS NOT NULL
+			END)
+	);
+	CREATE TABLE operator_ipsec_networks (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		operator_id INTEGER NOT NULL REFERENCES operator_ipsec (operator_id) ON DELETE CASCADE,
+		prefix TEXT NOT NULL CHECK (prefix != ''),
+		UNIQUE (operator_id, prefix)
+	);
+	CREATE TABLE operator_ipsec_certificates (
+		operator_id INTEGER PRIMARY KEY REFERENCES operators (id) ON DELETE CASCADE,
+		origin TEXT CHECK (origin IN ('imported', 'generated')),
+		private_key BLOB CHECK (length(private_key) > 0),
+		chain TEXT CHECK (chain != ''),
+		csr_private_key BLOB CHECK (length(csr_private_key) > 0),
+		csr TEXT CHECK (csr != ''),
+		CHECK ((origin IS NULL) = (chain IS NULL) AND (private_key IS NULL) = (chain IS NULL)),
+		CHECK ((csr_private_key IS NULL) = (csr IS NULL)),
+		CHECK (chain IS NOT NULL OR csr IS NOT NULL)
 	);`,
 }
 

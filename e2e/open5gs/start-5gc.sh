@@ -1,6 +1,10 @@
 #!/bin/bash
 set -euo pipefail
 
+if [ -n "${ELLA_INNER:-}" ]; then
+	ip route replace "$ELLA_INNER" via "$SEGW"
+fi
+
 mkdir -p /etc/open5gs
 for f in /config/*.yaml; do
 	sed -e "s|\${NGAP_ADDR}|$NGAP_ADDR|g" -e "s|\${GTPU_ADDR}|$GTPU_ADDR|g" -e "s|\${MCC}|$MCC|g" -e "s|\${MNC}|$MNC|g" \

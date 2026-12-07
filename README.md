@@ -14,6 +14,7 @@
 
 - **Multi-Operator**: Share one 4G and 5G radio network between several operators. Radios connect to Ella MOCN, and each operator sees a single base station.
 - **4G and 5G Compliant**: Ella MOCN integrates with 4G and 5G networks following 3GPP standards. It has been validated with commercial radios, phones and cores.
+- **Built-in IPsec**: Connect securely to each operator's security gateway (SeGW) over IPsec.
 - **User-Plane Aggregation**: Optionally carry subscriber traffic through Ella MOCN's eBPF-based data plane, so Ella MOCN acts as a single point of contact for operators.
 - **Lightweight**: A single binary with an embedded UI, API and database. Install with snap, a binary, Docker or Kubernetes, or from source.
 - **Single Sign-On**: Users log in through an identity provider, such as Google, Microsoft or Okta, over OpenID Connect.

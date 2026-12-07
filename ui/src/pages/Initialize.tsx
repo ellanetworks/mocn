@@ -80,7 +80,7 @@ export default function Initialize() {
         onChange={(e) => setEmail(e.target.value.trim())}
         onBlur={() => setTouched((t) => ({ ...t, email: true }))}
         error={touched.email && emailError !== undefined}
-        helperText={touched.email ? emailError : undefined}
+        helperText={touched.email ? emailError : " "}
         fullWidth
         required
         autoFocus

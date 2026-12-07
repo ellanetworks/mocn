@@ -35,7 +35,7 @@ var ellaCoreAMFLog = coreLog{
 
 var open5gsAMFLog = coreLog{
 	args:     []string{"exec", "-T", "open5gs-5g-b", "cat", "/var/log/open5gs/amf.log"},
-	accepted: []string{"gNB-N2 accepted[10.90.0.30]"},
+	accepted: []string{"gNB-N2 accepted[192.0.2.30]"},
 	attached: []string{"[imsi-{imsi}] Registration complete"},
 }
 

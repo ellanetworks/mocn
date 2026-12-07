@@ -128,8 +128,7 @@ describe("OperatorDetail", () => {
     expect(screen.getByText("No core network nodes.")).toBeInTheDocument();
     const add = screen.getByRole("button", { name: "Add Core Node" });
     expect(add).toBeDisabled();
-    expect(screen.getByRole("button", { name: `Edit ${LTE}` })).toBeEnabled();
-    expect(screen.getByRole("button", { name: `Edit ${NR}` })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Edit Overview" })).toBeEnabled();
     const reason = add.parentElement!;
     expect(reason).toHaveAttribute("tabindex", "0");
 
@@ -147,27 +146,23 @@ describe("OperatorDetail", () => {
 
     renderAt("/operators/Operator%20A");
 
-    for (const [name, label, kind] of [
-      [LTE, "Set a Global eNB ID", "MME"],
-      [NR, "Set a Global gNB ID", "AMF"],
+    await click("Edit Overview");
+    const dialog = within(screen.getByRole("dialog"));
+    for (const [label, kind] of [
+      ["Set a Global eNB ID", "MME"],
+      ["Set a Global gNB ID", "AMF"],
     ]) {
-      await click(`Edit ${name}`);
-      const dialog = within(screen.getByRole("dialog"));
       const set = dialog.getByRole("switch", { name: label });
       expect(set).toBeChecked();
       expect(set).toBeDisabled();
       const reason = set.closest('[tabindex="0"]')!;
       fireEvent.keyDown(document.body, { key: "Tab" });
-      fireEvent.focus(reason);
+      act(() => (reason as HTMLElement).focus());
       expect(
         await screen.findByRole("tooltip", {
           name: `Delete this operator's ${kind}s before you remove this identity.`,
         }),
       ).toBeInTheDocument();
-      fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
-      await waitFor(() =>
-        expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-      );
     }
   });
 
@@ -222,7 +217,7 @@ describe("OperatorDetail", () => {
     );
 
     expect(
-      await screen.findByRole("button", { name: "Edit Name" }),
+      await screen.findByRole("button", { name: "Edit Overview" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
     expect(
@@ -234,16 +229,15 @@ describe("OperatorDetail", () => {
     const requests = serve();
 
     renderAt("/operators/Operator%20A");
-    await click("Edit Name");
+    await click("Edit Overview");
 
-    const dialog = screen.getByRole("dialog", { name: "Rename Operator" });
-    expect(within(dialog).getAllByRole("textbox")).toHaveLength(1);
-    const rename = within(dialog).getByRole("button", { name: "Rename" });
-    expect(rename).toBeDisabled();
+    expect(
+      screen.getByRole("dialog", { name: "Edit Operator" }),
+    ).toBeInTheDocument();
     fill("Name", "Operator Z");
-    fireEvent.click(rename);
+    submit("Save");
 
-    await saved("Operator renamed successfully.");
+    await saved("Operator saved successfully.");
     expect(
       await screen.findByRole("heading", {
         level: 1,
@@ -260,9 +254,9 @@ describe("OperatorDetail", () => {
     const requests = serve();
 
     renderAt("/operators/Operator%20B");
-    await click("Edit PLMNs");
+    await click("Edit Overview");
 
-    const dialog = screen.getByRole("dialog", { name: "Edit PLMNs" });
+    const dialog = screen.getByRole("dialog", { name: "Edit Operator" });
     expect(within(dialog).getByRole("textbox", { name: "MCC" })).toHaveValue(
       "315",
     );
@@ -284,9 +278,9 @@ describe("OperatorDetail", () => {
         within(dialog).getByRole("button", { name: `Remove PLMN ${i}` }),
       );
     }
-    submit("Update");
+    submit("Save");
 
-    await saved("PLMNs updated successfully.");
+    await saved("Operator saved successfully.");
     expect(requests).toEqual([
       put("Operator B", {
         ...operatorB(),
@@ -298,38 +292,34 @@ describe("OperatorDetail", () => {
     ]);
   });
 
-  it("shows the server's error when a removed PLMN is still in use", async () => {
-    const requests = serve({
-      answer: () =>
-        json(400, {
-          error: "global_gnb_id plmn must be one of the operator's PLMNs",
-        }),
-    });
+  it("asks for another PLMN when an identity's PLMN is removed", async () => {
+    const requests = serve();
 
     renderAt("/operators/Operator%20A");
-    await click("Edit PLMNs");
+    await click("Edit Overview");
     fireEvent.click(
       within(screen.getByRole("dialog")).getByRole("button", {
         name: "Remove PLMN 2",
       }),
     );
-    submit("Update");
+    expect(submitButton("Save")).toBeDisabled();
+    choose("PLMN", "001-01", "5G Gateway Identity");
+    submit("Save");
 
-    expect(
-      await screen.findByText(
-        "Could not update the PLMNs: global_gnb_id plmn must be one of the operator's PLMNs",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await saved("Operator saved successfully.");
     expect(requests).toEqual([
       put("Operator A", {
         ...operatorA(),
         plmns: [{ mcc: "001", mnc: "01" }],
+        global_gnb_id: {
+          ...operatorA().global_gnb_id!,
+          plmn: { mcc: "001", mnc: "01" },
+        },
       }),
     ]);
   });
 
-  it("sets the 4G gateway identity in its own dialog", async () => {
+  it("sets the 4G gateway identity", async () => {
     const requests = serve({
       operators: [
         {
@@ -340,13 +330,14 @@ describe("OperatorDetail", () => {
     });
 
     renderAt("/operators/Operator%20B");
-    await click(`Edit ${LTE}`);
+    await click("Edit Overview");
 
-    const dialog = screen.getByRole("dialog", {
-      name: "Edit 4G Gateway Identity",
-    });
+    const dialog = screen.getByRole("dialog", { name: "Edit Operator" });
     const save = within(dialog).getByRole("button", { name: "Save" });
-    for (const textbox of within(dialog).getAllByRole("textbox")) {
+    const lte = within(dialog).getByRole("group", {
+      name: "4G Gateway Identity",
+    });
+    for (const textbox of within(lte).getAllByRole("textbox")) {
       expect(textbox).toBeDisabled();
     }
     const set = within(dialog).getByRole("switch", {
@@ -354,11 +345,10 @@ describe("OperatorDetail", () => {
     });
     expect(set).not.toBeChecked();
     expect(set).toBeEnabled();
-    expect(save).toBeDisabled();
 
     toggle("Set a Global eNB ID");
     expect(save).toBeDisabled();
-    choose("PLMN", "001-01");
+    choose("PLMN", "001-01", "4G Gateway Identity");
     fireEvent.mouseDown(
       within(dialog).getByRole("combobox", { name: "eNB ID type" }),
     );
@@ -386,7 +376,7 @@ describe("OperatorDetail", () => {
     expect(save).toBeEnabled();
     fireEvent.click(save);
 
-    await saved("4G gateway identity saved successfully.");
+    await saved("Operator saved successfully.");
     expect(requests).toEqual([
       put("Operator B", {
         ...operatorB(),
@@ -408,21 +398,18 @@ describe("OperatorDetail", () => {
     expect(screen.getByRole("button", { name: "Add Core Node" })).toBeEnabled();
   });
 
-  it("sets the 5G gateway identity in its own dialog", async () => {
+  it("sets the 5G gateway identity", async () => {
     const requests = serve();
 
     renderAt("/operators/Operator%20B");
-    await click(`Edit ${NR}`);
+    await click("Edit Overview");
 
-    expect(
-      screen.getByRole("dialog", { name: "Edit 5G Gateway Identity" }),
-    ).toBeInTheDocument();
     toggle("Set a Global gNB ID");
     expect(submitButton("Save")).toBeDisabled();
     fill("gNB ID", "74565");
     submit("Save");
 
-    await saved("5G gateway identity saved successfully.");
+    await saved("Operator saved successfully.");
     expect(requests).toEqual([
       put("Operator B", {
         ...operatorB(),
@@ -442,7 +429,7 @@ describe("OperatorDetail", () => {
     const requests = serve();
 
     renderAt("/operators/Operator%20A");
-    await click("Edit User-Plane Aggregation");
+    await click("Edit User Plane");
 
     const dialog = within(screen.getByRole("dialog"));
     await waitFor(() =>
@@ -475,9 +462,10 @@ describe("OperatorDetail", () => {
       (await userPlane.findByText(label))
         .closest("tr")!
         .querySelectorAll("td")[1].textContent;
-    expect(await value("User-Plane Aggregation")).toBe("On");
-    expect(await value("Status")).toBe(
-      "UnavailableThe route to the operator's MMEs or AMFs changed",
+    expect(await value("Status")).toBe("Unavailable");
+    fireEvent.mouseOver(userPlane.getByText("Unavailable"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "The route to the operator's MMEs or AMFs changed",
     );
     expect(await value("Interface")).toBe("xfrm-a");
     expect(await value("Addresses")).toBe("10.9.0.1, 2001:db8::1");
@@ -487,7 +475,7 @@ describe("OperatorDetail", () => {
     const requests = serve({ userPlane: false });
 
     renderAt("/operators/Operator%20A");
-    await click("Edit User-Plane Aggregation");
+    await click("Edit User Plane");
 
     const dialog = within(screen.getByRole("dialog"));
     const aggregation = dialog.getByRole("switch", {
@@ -516,7 +504,7 @@ describe("OperatorDetail", () => {
     const requests = serve();
 
     renderAt("/operators/Operator%20A");
-    await click(`Edit ${NR}`);
+    await click("Edit Overview");
 
     const dialog = within(screen.getByRole("dialog"));
     expect(dialog.getByRole("textbox", { name: "gNB ID" })).toHaveValue(
@@ -532,10 +520,10 @@ describe("OperatorDetail", () => {
     blur("gNB ID");
     expect(dialog.getByText("0 to 16777215")).toBeInTheDocument();
     fill("gNB ID", "99");
-    choose("PLMN", "001-01");
+    choose("PLMN", "001-01", "5G Gateway Identity");
     submit("Save");
 
-    await saved("5G gateway identity saved successfully.");
+    await saved("Operator saved successfully.");
     expect(requests).toEqual([
       put("Operator A", {
         ...operatorA(),
@@ -552,18 +540,21 @@ describe("OperatorDetail", () => {
     const requests = serve({ operators: [{ ...operatorA(), amfs: [] }] });
 
     renderAt("/operators/Operator%20A");
-    await click(`Edit ${NR}`);
+    await click("Edit Overview");
     const dialog = within(screen.getByRole("dialog"));
     expect(
       dialog.getByRole("switch", { name: "Set a Global gNB ID" }),
     ).toBeEnabled();
     toggle("Set a Global gNB ID");
-    for (const textbox of dialog.getAllByRole("textbox")) {
+    const nr = within(
+      dialog.getByRole("group", { name: "5G Gateway Identity" }),
+    );
+    for (const textbox of nr.getAllByRole("textbox")) {
       expect(textbox).toBeDisabled();
     }
     submit("Save");
 
-    await saved("5G gateway identity saved successfully.");
+    await saved("Operator saved successfully.");
     expect(requests).toEqual([
       put("Operator A", { ...operatorA(), amfs: [], global_gnb_id: undefined }),
     ]);
@@ -571,21 +562,21 @@ describe("OperatorDetail", () => {
     expect(identityOf(LTE)).toBe("001-01 · Macro (20 bits) · 703710");
   });
 
-  it("shows the server's error in the gateway identity dialog", async () => {
+  it("shows the server's error in the dialog", async () => {
     serve({ answer: () => json(500, { error: "database is locked" }) });
 
     renderAt("/operators/Operator%20A");
-    await click(`Edit ${LTE}`);
+    await click("Edit Overview");
     fill("eNB ID", "1");
     submit("Save");
 
     expect(
       await screen.findByText(
-        "Could not save the 4G gateway identity: database is locked",
+        "Could not save the operator: database is locked",
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("dialog", { name: "Edit 4G Gateway Identity" }),
+      screen.getByRole("dialog", { name: "Edit Operator" }),
     ).toBeInTheDocument();
   });
 
@@ -796,25 +787,19 @@ describe("OperatorDetail", () => {
     );
   });
 
-  it("edits the PWS operator in a dialog", async () => {
+  it("edits the PWS operator", async () => {
     const requests = serve();
 
     renderAt("/operators/Operator%20B");
-    await click("Edit PWS Operator");
+    await click("Edit Overview");
 
-    const dialog = screen.getByRole("dialog", { name: "Edit PWS Operator" });
-    expect(
-      within(dialog).getByText(/broadcasts public warnings/),
-    ).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog", { name: "Edit Operator" });
     const pws = within(dialog).getByRole("switch", { name: "PWS operator" });
     expect(pws).not.toBeChecked();
-    const update = within(dialog).getByRole("button", { name: "Update" });
-    expect(update).toBeDisabled();
     fireEvent.click(pws);
-    expect(update).toBeEnabled();
-    fireEvent.click(update);
+    submit("Save");
 
-    await saved("PWS operator updated successfully.");
+    await saved("Operator saved successfully.");
     expect(requests).toEqual([
       put("Operator B", { ...operatorB(), pws_operator: true }),
     ]);
@@ -830,21 +815,21 @@ describe("OperatorDetail", () => {
     });
 
     renderAt("/operators/Operator%20B");
-    await click("Edit PWS Operator");
+    await click("Edit Overview");
     fireEvent.click(
       within(screen.getByRole("dialog")).getByRole("switch", {
         name: "PWS operator",
       }),
     );
-    submit("Update");
+    submit("Save");
 
     expect(
       await screen.findByText(
-        "Could not update the PWS operator: Another operator is the PWS operator",
+        "Could not save the operator: Another operator is the PWS operator",
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("dialog", { name: "Edit PWS Operator" }),
+      screen.getByRole("dialog", { name: "Edit Operator" }),
     ).toBeInTheDocument();
   });
 

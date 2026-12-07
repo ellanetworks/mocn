@@ -1,4 +1,10 @@
-import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import {
   Box,
   Button,
@@ -24,7 +30,7 @@ interface EditDialogProps {
   failure?: string;
   notice?: ReactNode;
   description?: string;
-  fixedHeight?: boolean;
+  wide?: boolean;
 }
 
 export default function EditDialog({
@@ -40,9 +46,20 @@ export default function EditDialog({
   failure = "Could not update",
   notice,
   description,
-  fixedHeight,
+  wide,
 }: EditDialogProps) {
   const content = useRef<HTMLDivElement>(null);
+  const [paper, setPaper] = useState<HTMLElement | null>(null);
+  const [minHeight, setMinHeight] = useState(0);
+
+  useEffect(() => {
+    if (!paper || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() =>
+      setMinHeight((h) => Math.max(h, paper.offsetHeight)),
+    );
+    observer.observe(paper);
+    return () => observer.disconnect();
+  }, [paper]);
 
   useEffect(() => {
     if (error && content.current) content.current.scrollTop = 0;
@@ -59,14 +76,13 @@ export default function EditDialog({
       open
       onClose={onClose}
       fullWidth
-      maxWidth="sm"
+      maxWidth={wide ? "md" : "sm"}
       slotProps={{
         paper: {
           component: "form",
           onSubmit: submit,
-          sx: fixedHeight
-            ? { height: "min(760px, calc(100% - 64px))" }
-            : undefined,
+          ref: setPaper,
+          sx: { minHeight: `min(${minHeight}px, calc(100% - 64px))` },
         },
       }}
     >

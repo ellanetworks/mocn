@@ -71,7 +71,7 @@ export function CreateUserDialog({ onClose }: { onClose: () => void }) {
         onChange={(e) => setEmail(e.target.value.trim())}
         onBlur={touch("email")}
         error={emailError !== undefined}
-        helperText={emailError}
+        helperText={emailError ?? " "}
         required
         autoFocus
       />

@@ -162,8 +162,61 @@ export interface Operator {
   mmes: MME[];
   amfs: AMF[];
   user_plane?: UserPlane;
+  ipsec?: IPsec;
   ue_connections?: number;
   ue_connections_by_radio?: RadioUEConnections[];
+}
+
+export type IPsecAuth = "certificate" | "psk";
+
+export interface IPsecCertificate {
+  origin: "imported" | "generated";
+  subject: string;
+  sans: string[];
+  not_after: string;
+  warnings: string[];
+  chain?: string;
+}
+
+export interface IPsecCSR {
+  subject: string;
+  sans: string[];
+  csr?: string;
+}
+
+export interface IPsec {
+  segw: { address: string; id?: string };
+  local_id?: string;
+  auth: IPsecAuth;
+  operator_ca?: string;
+  psk?: string;
+  psk_set?: boolean;
+  inner_addresses: string[];
+  operator_networks: string[];
+  status?: IPsecStatus;
+  certificate?: IPsecCertificate;
+  csr?: IPsecCSR;
+}
+
+export type IPsecState = "up" | "connecting" | "down" | "unavailable";
+
+export type IPsecReason = NonNullable<IPsecStatus["reason"]>;
+
+export interface IPsecStatus {
+  state: IPsecState;
+  segw_address?: string;
+  since: string;
+  reason?:
+    | "no_answer"
+    | "resolve_failed"
+    | "auth_failed"
+    | "certificate_invalid"
+    | "certificate_missing"
+    | "proposal_rejected"
+    | "config_invalid"
+    | "other";
+  error?: string;
+  peer_certificate?: { subject: string; not_after: string };
 }
 
 export interface RadioUEConnections {
@@ -197,4 +250,35 @@ export const updateOperator = (
 
 export const deleteOperator = async (name: string): Promise<void> => {
   await apiFetch(operatorUrl(name), { method: "DELETE" });
+};
+
+export const resetIPsec = async (name: string): Promise<void> => {
+  await apiFetch(`${operatorUrl(name)}/ipsec/reset`, { method: "POST" });
+};
+
+const ipsecUrl = (name: string, path: string) =>
+  `${operatorUrl(name)}/ipsec/${path}`;
+
+export const getIPsecCertificate = (name: string) =>
+  apiFetch<IPsecCertificate>(ipsecUrl(name, "certificate"));
+
+export const installIPsecCertificate = (
+  name: string,
+  body: { certificate_chain: string; private_key?: string },
+) =>
+  apiFetch<IPsecCertificate>(ipsecUrl(name, "certificate"), {
+    method: "PUT",
+    body,
+  });
+
+export const createIPsecCSR = (
+  name: string,
+  body: { subject: string; sans: string[] },
+) => apiFetch<IPsecCSR>(ipsecUrl(name, "csr"), { method: "POST", body });
+
+export const getIPsecCSR = (name: string) =>
+  apiFetch<IPsecCSR>(ipsecUrl(name, "csr"));
+
+export const deleteIPsecCSR = async (name: string): Promise<void> => {
+  await apiFetch(ipsecUrl(name, "csr"), { method: "DELETE" });
 };

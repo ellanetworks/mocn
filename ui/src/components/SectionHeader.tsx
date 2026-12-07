@@ -11,14 +11,24 @@ export default function SectionHeader({
   id: string;
   title: string;
   description: string;
-  first?: boolean;
+  first?: boolean | "wide";
   children?: ReactNode;
 }) {
   return (
-    <Box sx={{ mt: first ? 0 : 4, mb: 2 }}>
+    <Box
+      sx={{
+        mt: first === "wide" ? { xs: 4, lg: 0 } : first ? 0 : 4,
+        mb: 2,
+      }}
+    >
       <Stack
         direction="row"
-        sx={{ alignItems: "center", justifyContent: "space-between", gap: 2 }}
+        sx={{
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 2,
+          minHeight: 36,
+        }}
       >
         <Typography id={id} variant="h6" component="h2">
           {title}

@@ -7,7 +7,6 @@ import {
   FormControlLabel,
   FormHelperText,
   FormLabel,
-  IconButton,
   MenuItem,
   Radio as RadioButton,
   RadioGroup,
@@ -16,8 +15,8 @@ import {
   Typography,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
-import DeleteIcon from "@mui/icons-material/Delete";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { RemoveRowButton } from "@/components/FieldButtons";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import EditDialog from "@/components/EditDialog";
 import { PLMNFields } from "@/components/OperatorDialogs";
@@ -204,13 +203,10 @@ function AddressFields({
                 required
                 sx={{ flex: 1 }}
               />
-              <IconButton
-                aria-label={`Remove address ${i + 1}`}
+              <RemoveRowButton
+                label={`Remove address ${i + 1}`}
                 onClick={() => onChange(rows.filter((_, j) => j !== i))}
-                sx={{ mt: 1 }}
-              >
-                <DeleteIcon fontSize="small" />
-              </IconButton>
+              />
             </Stack>
           );
         })}
@@ -272,13 +268,10 @@ function TACFields({
                 required
                 sx={{ flex: 1 }}
               />
-              <IconButton
-                aria-label={`Remove TAC ${i + 1}`}
+              <RemoveRowButton
+                label={`Remove TAC ${i + 1}`}
                 onClick={() => onChange(rows.filter((_, j) => j !== i))}
-                sx={{ mt: 1 }}
-              >
-                <DeleteIcon fontSize="small" />
-              </IconButton>
+              />
             </Stack>
           );
         })}
@@ -428,7 +421,7 @@ function IdentityFields({
                 onChange={(e) => onMCC(e.target.value.trim())}
                 onBlur={touch("mcc")}
                 error={mccError !== undefined}
-                helperText={mccError}
+                helperText={mccError ?? " "}
                 placeholder="001"
                 required
                 slotProps={numeric}
@@ -440,7 +433,7 @@ function IdentityFields({
                 onChange={(e) => onMNC(e.target.value.trim())}
                 onBlur={touch("mnc")}
                 error={mncError !== undefined}
-                helperText={mncError}
+                helperText={mncError ?? " "}
                 placeholder="01"
                 required
                 slotProps={numeric}
@@ -625,7 +618,7 @@ export function AllowlistEntryDialog({
   return (
     <EditDialog
       title={editing ? "Edit Allowlist Entry" : "Add Allowlist Entry"}
-      fixedHeight
+
       {...(editing
         ? { submitLabel: "Save", pendingLabel: "Saving…" }
         : { submitLabel: "Add", pendingLabel: "Adding…" })}

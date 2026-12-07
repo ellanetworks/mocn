@@ -25,7 +25,7 @@ These paths take no token: `GET /api/v1/livez`, `GET /api/v1/readyz`, `GET /api/
 | --------------- | --------- | ------ |
 | Admin           | `1`       | Everything. |
 | Read Only       | `2`       | Reading [operators](operators.md), [radios](radios.md), the [radio allowlist](radio_allowlist.md) and [UE connections](ue_connections.md). |
-| Network Manager | `3`       | Read Only, plus writing operators and the radio allowlist. |
+| Network Manager | `3`       | Read Only, plus writing operators, including their IPsec certificates, and the radio allowlist. |
 
 ## Responses
 

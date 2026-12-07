@@ -17,7 +17,7 @@ This path creates the first user, an Admin, and logs it in: it returns an access
 | Field      | Type   | Required | Description |
 | ---------- | ------ | -------- | ----------- |
 | `email`    | string | Yes      | Email address. ASCII letters are stored in lower case. |
-| `password` | string | Yes      | 8 to 72 bytes. |
+| `password` | string | Yes      | Password. |
 
 ### Response Fields
 

@@ -21,7 +21,6 @@ nav = [
     { "Install" = "how_to/install.md" },
     { "Connect a Radio" = "how_to/connect_a_radio.md" },
     { "Connect an Operator" = "how_to/connect_an_operator.md" },
-    { "Connect an Operator over IPsec" = "how_to/connect_an_operator_over_ipsec.md" },
     { "Enable User-Plane Aggregation" = "how_to/enable_user_plane_aggregation.md" },
     { "Configure Single Sign-On" = "how_to/configure_single_sign_on.md" },
     { "Manage Single Sign-On Users" = "how_to/manage_single_sign_on_users.md" },

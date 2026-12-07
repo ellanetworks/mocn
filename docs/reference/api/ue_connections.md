@@ -32,9 +32,9 @@ This path returns the UE connections, oldest first.
 | `interface`            | string | `s1` or `ng`. |
 | `radio`                | object | The connection between the radio and Ella MOCN. |
 | `radio.ref`            | string | The radio's [`ref`](radios.md#list-radios). |
-| `radio.enb_ue_s1ap_id` | int    | S1 only. eNB UE S1AP ID, allocated by the radio. `0` to `16777215`. Absent until the radio answers a HANDOVER REQUEST. |
+| `radio.enb_ue_s1ap_id` | int    | S1 only. eNB UE S1AP ID, allocated by the radio. Absent until the radio answers a HANDOVER REQUEST. |
 | `radio.mme_ue_s1ap_id` | int    | S1 only. MME UE S1AP ID, allocated by Ella MOCN. `0` to `4294967295`. |
-| `radio.ran_ue_ngap_id` | int    | NG only. RAN UE NGAP ID, allocated by the radio. `0` to `4294967295`. Absent until the radio answers a HANDOVER REQUEST. |
+| `radio.ran_ue_ngap_id` | int    | NG only. RAN UE NGAP ID, allocated by the radio. Absent until the radio answers a HANDOVER REQUEST. |
 | `radio.amf_ue_ngap_id` | int    | NG only. AMF UE NGAP ID, allocated by Ella MOCN. `0` to `1099511627775`. |
 | `mme`                  | object | S1 only. The S1 connection between Ella MOCN and the operator's MME. |
 | `mme.tnl_addresses`    | array  | The MME's TNL addresses, as configured on the operator. |
@@ -46,17 +46,17 @@ This path returns the UE connections, oldest first.
 | `amf.amf_ue_ngap_id`   | int    | AMF UE NGAP ID, allocated by the AMF. Absent until the AMF's first message for the UE. |
 | `operator`             | string | Name of the operator that serves the selected PLMN. |
 | `plmn`                 | object | The selected PLMN, with `mcc` and `mnc`. |
-| `since`                | string | When Ella MOCN received the INITIAL UE MESSAGE, HANDOVER REQUEST or PATH SWITCH REQUEST. |
-| `tai`                  | object | The last TAI the radio reported for the UE: `plmn` and `tac`, 6 lower-case hexadecimal digits. Absent when none. |
-| `ecgi`                 | object | S1 only. The last E-UTRAN CGI the radio reported for the UE: `plmn` and `cell_id`, the 28-bit E-UTRAN Cell Identity. Absent when none. |
-| `nr_cgi`               | object | NG only. The last NR CGI the radio reported for the UE: `plmn` and `cell_id`, the 36-bit NR Cell Identity. Absent when none. |
+| `since`                | string | When the UE connection started. |
+| `tai`                  | object | The UE's last reported TAI: `plmn` and `tac`. Absent when none. |
+| `ecgi`                 | object | S1 only. The UE's last reported E-UTRAN CGI: `plmn` and `cell_id`. Absent when none. |
+| `nr_cgi`               | object | NG only. The UE's last reported NR CGI: `plmn` and `cell_id`. Absent when none. |
 | `tunnels`              | array  | With user-plane aggregation, the GTP-U tunnels Ella MOCN relays for the UE. Absent when none. |
 | `tunnels[].bearer`     | int    | E-RAB ID or PDU session ID. |
 | `tunnels[].direction`  | string | `uplink` (from the radio) or `downlink` (from the operator). |
 | `tunnels[].forwarding` | boolean | Handover data forwarding tunnel. |
 | `tunnels[].address`, `tunnels[].teid` | string, int | Ella MOCN's endpoint the sender uses. |
 | `tunnels[].peer_address`, `tunnels[].peer_teid` | string, int | The endpoint Ella MOCN forwards to. |
-| `tunnels[].packets`, `tunnels[].bytes` | int | G-PDUs relayed so far, and the octets of their T-PDUs: the inner IP packet, without the GTP-U header and extension headers. End Marker and Tunnel Status messages are not counted. |
+| `tunnels[].packets`, `tunnels[].bytes` | int | Packets and bytes relayed so far. `bytes` counts the UE's IP packets, without GTP-U headers. |
 
 ### Sample Response
 

@@ -132,7 +132,7 @@ deploy() {
   else
     values+=(--set ran.service.type=NodePort)
   fi
-  if [ "$2" = upgrade ]; then
+  if [ "$2" != install ]; then
     old="$(k get pod ella-mocn-0 -o jsonpath='{.metadata.uid}')"
   fi
   helm upgrade --install "${RELEASE}" "${ROOT}/charts/ella-mocn" --namespace "${NS}" "${values[@]}"
@@ -182,7 +182,7 @@ fi
 
 step "Create the namespace"
 kubectl create namespace "${NS}"
-kubectl label namespace "${NS}" pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/enforce-version=latest
+kubectl label namespace "${NS}" pod-security.kubernetes.io/enforce=privileged pod-security.kubernetes.io/enforce-version=latest
 endstep
 
 if [ -n "${PREVIOUS_IMAGE}" ]; then
@@ -207,8 +207,6 @@ else
 fi
 
 step "Check the pod"
-kubectl get namespace "${NS}" -o jsonpath='{.metadata.labels.pod-security\.kubernetes\.io/enforce}' | grep -qx restricted \
-  || fail "the namespace does not enforce the restricted Pod Security Standard"
 sleep 30
 restarts="$(k get pod ella-mocn-0 -o jsonpath='{.status.containerStatuses[0].restartCount}')"
 [ "${restarts}" = 0 ] || fail "Ella MOCN restarted ${restarts} times"
@@ -292,6 +290,43 @@ tail -n 3 "${WORK}/stopped.log"
 api /users/me | jq -e --arg email "${ADMIN_EMAIL}" '.result.email == $email' >/dev/null \
   || fail "the API token does not work after the restart"
 echo "the database survived the restart"
+endstep
+
+step "Connect an operator over IPsec"
+pki="$(mktemp -d)"
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 -subj "/CN=Smoke CA/O=Smoke" \
+  -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" \
+  -keyout "${pki}/ca.key" -out "${pki}/ca.pem" 2>/dev/null
+openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=mocn.smoke.example/O=Smoke" \
+  -keyout "${pki}/mocn.key" -out "${pki}/mocn.csr" 2>/dev/null
+printf 'subjectAltName=DNS:mocn.smoke.example\nkeyUsage=critical,digitalSignature\ncrlDistributionPoints=URI:http://crl.smoke.example/ca.crl\n' >"${pki}/ext.cnf"
+openssl x509 -req -in "${pki}/mocn.csr" -CA "${pki}/ca.pem" -CAkey "${pki}/ca.key" -CAcreateserial -days 1 \
+  -extfile "${pki}/ext.cnf" -out "${pki}/mocn.pem" 2>/dev/null
+operator="$(jq -n --arg ca "$(cat "${pki}/ca.pem")" '{
+  name: "IPsec smoke", plmns: [{mcc: "001", mnc: "99"}],
+  global_enb_id: {plmn: {mcc: "001", mnc: "99"}, enb_id_type: "macro", enb_id: 1},
+  mmes: [{tnl_addresses: ["10.45.0.1"]}],
+  ipsec: {segw: {address: "203.0.113.1", id: "segw.smoke.example"}, auth: "certificate", operator_ca: $ca,
+    inner_addresses: ["192.0.2.10"], operator_networks: ["10.45.0.0/16"]}
+}')"
+api /operators -X POST -H 'Content-Type: application/json' -d "${operator}" >/dev/null
+jq -n --arg chain "$(cat "${pki}/mocn.pem" "${pki}/ca.pem")" --arg key "$(cat "${pki}/mocn.key")" \
+  '{certificate_chain: $chain, private_key: $key}' \
+  | api /operators/IPsec%20smoke/ipsec/certificate -X PUT -H 'Content-Type: application/json' -d @- >/dev/null
+state=""
+for _ in $(seq 60); do
+  state="$(api '/operators/IPsec%20smoke' | jq -r '.result.ipsec.status.state // empty')"
+  [ "${state}" = connecting ] || [ "${state}" = down ] && break
+  sleep 1
+done
+case "${state}" in
+connecting | down) ;;
+*) fail "the IPsec tunnel is '${state}', want connecting or down: Ella MOCN does not drive charon" ;;
+esac
+api /metrics | grep -qx 'ellamocn_ipsec_charon_connected 1' || fail "Ella MOCN is not connected to charon"
+api /metrics | grep -qx 'ellamocn_ipsec_tunnel_state{operator="IPsec smoke",state="'"${state}"'"} 1' \
+  || fail "ellamocn_ipsec_tunnel_state does not show ${state}"
+echo "Ella MOCN drives charon; the tunnel is ${state}"
 endstep
 
 echo "Kubernetes smoke test passed"

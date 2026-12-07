@@ -4,7 +4,6 @@ import {
   Box,
   Button,
   FormControlLabel,
-  IconButton,
   MenuItem,
   Stack,
   Switch,
@@ -13,8 +12,8 @@ import {
   Typography,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
-import DeleteIcon from "@mui/icons-material/Delete";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { RemoveRowButton } from "@/components/FieldButtons";
 import EditDialog from "@/components/EditDialog";
 import PasswordField from "@/components/PasswordField";
 import RoleField from "@/components/RoleField";
@@ -250,7 +249,7 @@ export function OIDCProviderDialog({
         value={clientID}
         onChange={(e) => setClientID(e.target.value)}
         error={errors.clientID !== undefined}
-        helperText={errors.clientID}
+        helperText={errors.clientID ?? " "}
         required={enabled}
       />
       <PasswordField
@@ -416,16 +415,12 @@ export function OIDCGroupsDialog({
             direction="row"
             sx={{ justifyContent: "flex-end", pt: { sm: 1 } }}
           >
-            <Tooltip title="Remove">
-              <IconButton
-                aria-label={`Remove group ${i + 1}`}
-                onClick={() =>
-                  setRows((current) => current.filter((_, j) => j !== i))
-                }
-              >
-                <DeleteIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
+            <RemoveRowButton
+              label={`Remove group ${i + 1}`}
+              onClick={() =>
+                setRows((current) => current.filter((_, j) => j !== i))
+              }
+            />
           </Stack>
         </Stack>
       ))}

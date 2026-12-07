@@ -8,7 +8,7 @@ This guide carries an operator's subscriber traffic through Ella MOCN, so the op
 
 ## Prerequisites
 
-- **Operator**: connected over IPsec, as in [Connect an Operator over IPsec](connect_an_operator_over_ipsec.md), with its S-GWs and UPFs in the networks routed through the tunnel.
+- **Operator**: connected over IPsec, as in [Connect an Operator](connect_an_operator.md), with its S-GWs and UPFs in the networks routed through the tunnel.
 - **User-plane interface**: the interface of the Ella MOCN host that radios' user traffic arrives on.
 
 ## Prepare the Host

@@ -28,6 +28,10 @@ apps:
       - network-control
       - mount-observe
 
+layout:
+  /usr/lib/ipsec:
+    bind: $SNAP/usr/lib/ipsec
+
 parts:
   mocn:
     plugin: go
@@ -44,6 +48,29 @@ parts:
       npm run build --prefix ui
       REVISION=`git rev-parse HEAD`
       go build -v -o ${CRAFT_PART_INSTALL}/bin/mocn -ldflags "-s -w -X github.com/ellanetworks/mocn/version.GitCommit=${REVISION}" ./cmd/mocn
+      install -m 0644 LICENSE ${CRAFT_PART_INSTALL}/LICENSE
+      ./ci/third-party-notices.sh ${CRAFT_PART_INSTALL}/THIRD_PARTY_NOTICES
+
+  charon:
+    plugin: nil
+    source: ipsec
+    build-packages:
+      - bzip2
+      - curl
+      - gcc
+      - make
+      - pkg-config
+      - libssl-dev
+      - libcurl4-openssl-dev
+      - libldap-dev
+    stage-packages:
+      - libssl3t64
+      - libcurl4t64
+      - libldap2
+    override-build: |
+      craftctl default
+      STRONGSWAN_PIDDIR=/run/snap.ella-mocn ./build.sh ${CRAFT_PART_INSTALL}
+      rm -rf ${CRAFT_PART_INSTALL}/run
 
   config:
     plugin: dump

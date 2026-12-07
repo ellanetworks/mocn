@@ -20,11 +20,12 @@ import Grid from "@mui/material/Grid";
 import { useQuery } from "@tanstack/react-query";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 import PageHeader from "@/components/PageHeader";
-import StateChip from "@/components/StateChip";
 import { getMetrics, type Sample, sumOf } from "@/queries/metrics";
 import {
+  type CoreNode,
   listOperators,
   type Operator,
+  type UserPlaneState,
   type UserPlaneStatus,
 } from "@/queries/operators";
 import { getStatus } from "@/queries/status";
@@ -51,6 +52,25 @@ export const formatBytes = (bytes: number): string => {
   return `${sizeFormat.format(n)} ${BYTE_UNITS[i]}`;
 };
 
+export const formatUptime = (seconds: number): string => {
+  const s = Math.max(0, Math.floor(seconds));
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (d > 0) return `${d} d ${h} h`;
+  if (h > 0) return `${h} h ${m} min`;
+  if (m > 0) return `${m} min`;
+  return `${s} s`;
+};
+
+const tabular = { fontVariantNumeric: "tabular-nums" };
+
+const failedToLoad = (q: { error: Error | null; data: unknown }) =>
+  !!q.error && q.data === undefined;
+
+const count = (n: number | undefined) =>
+  n === undefined ? "N/A" : nf.format(n);
+
 const headerSx = {
   backgroundColor: "backgroundSubtle",
   borderTopLeftRadius: 8,
@@ -64,8 +84,6 @@ const titleLinkSx = {
   color: "inherit",
   "&:hover": { textDecoration: "underline" },
 };
-
-const headSx = { fontWeight: 600, whiteSpace: "nowrap" };
 
 interface PanelProps extends Omit<CardProps, "title"> {
   title: string;
@@ -82,7 +100,7 @@ function Panel({
   to,
   loading,
   error,
-  minHeight = 160,
+  minHeight = 104,
   alignTop,
   children,
   ...cardProps
@@ -196,7 +214,7 @@ function Section({
 }) {
   return (
     <Box component="section" aria-label={title}>
-      <Typography variant="h5" component="h2" sx={{ mt: first ? 0 : 4, mb: 2 }}>
+      <Typography variant="h5" component="h2" sx={{ mt: first ? 0 : 3, mb: 2 }}>
         {title}
       </Typography>
       <Grid container spacing={4} sx={{ alignItems: "stretch" }}>
@@ -206,18 +224,23 @@ function Section({
   );
 }
 
-const QUARTER = { xs: 12, sm: 6, md: 3 };
-
-const failedToLoad = (q: { error: Error | null; data: unknown }) =>
-  !!q.error && q.data === undefined;
+interface UpCount {
+  up: number;
+  total: number;
+}
 
 interface OperatorFigures {
   name: string;
   userPlane?: UserPlaneStatus;
-  up: number;
-  total: number;
+  mme: UpCount;
+  amf: UpCount;
   ueConnections: number;
 }
+
+const upCount = (nodes: (CoreNode & { status?: { state: string } })[]) => ({
+  up: nodes.filter((n) => n.status?.state === "up").length,
+  total: nodes.length,
+});
 
 const operatorFigures = (
   operators: Operator[],
@@ -225,25 +248,68 @@ const operatorFigures = (
 ): OperatorFigures[] =>
   [...operators]
     .sort((a, b) => a.name.localeCompare(b.name))
-    .map(({ name, user_plane }) => ({
-      name,
-      userPlane: user_plane?.status,
-      up:
-        sumOf(samples, "ellamocn_core_associations", {
-          operator: name,
-          state: "up",
-        }) ?? 0,
-      total:
-        sumOf(samples, "ellamocn_core_associations", { operator: name }) ?? 0,
+    .map((o) => ({
+      name: o.name,
+      userPlane: o.user_plane?.status,
+      mme: upCount(o.mmes),
+      amf: upCount(o.amfs),
       ueConnections:
-        sumOf(samples, "ellamocn_ue_connections", { operator: name }) ?? 0,
+        sumOf(samples, "ellamocn_ue_connections", { operator: o.name }) ?? 0,
     }));
+
+function UpText({ figures }: { figures: UpCount }) {
+  if (figures.total === 0) {
+    return (
+      <Box component="span" sx={{ color: "text.secondary" }}>
+        None
+      </Box>
+    );
+  }
+  const color =
+    figures.up === figures.total
+      ? undefined
+      : figures.up === 0
+        ? "error.main"
+        : "warning.main";
+  return (
+    <Box component="span" sx={{ ...tabular, color }}>
+      {`${figures.up} / ${figures.total} up`}
+    </Box>
+  );
+}
+
+const USER_PLANE_TEXT: Record<
+  UserPlaneState,
+  { label: string; color?: string }
+> = {
+  ready: { label: "Ready" },
+  unavailable: { label: "Unavailable", color: "error.main" },
+  off: { label: "Off", color: "text.secondary" },
+};
+
+function UserPlaneText({ status }: { status: UserPlaneStatus }) {
+  const { label, color } = USER_PLANE_TEXT[status.state] ?? {
+    label: status.state,
+  };
+  return (
+    <Tooltip title={userPlaneHint(status)} arrow describeChild>
+      <Box component="span" tabIndex={0} sx={{ color }}>
+        {label}
+      </Box>
+    </Tooltip>
+  );
+}
 
 const userPlaneHint = (status: UserPlaneStatus) => {
   const since = `Since ${formatDateTime(status.since, { seconds: true })}`;
   if (!status.reason) return since;
   return `${USER_PLANE_REASONS[status.reason] ?? status.reason}. ${since}`;
 };
+
+const headSx = { fontWeight: 600, whiteSpace: "nowrap" };
+
+const upTotal = ({ up, total }: UpCount) =>
+  `${nf.format(up)} / ${nf.format(total)} up`;
 
 function OperatorsTable({ operators }: { operators: OperatorFigures[] }) {
   const navigate = useNavigate();
@@ -256,13 +322,21 @@ function OperatorsTable({ operators }: { operators: OperatorFigures[] }) {
     );
   }
 
+  const add = (a: UpCount, b: UpCount) => ({
+    up: a.up + b.up,
+    total: a.total + b.total,
+  });
   const total = operators.reduce(
     (sum, o) => ({
-      up: sum.up + o.up,
-      total: sum.total + o.total,
+      mme: add(sum.mme, o.mme),
+      amf: add(sum.amf, o.amf),
       ueConnections: sum.ueConnections + o.ueConnections,
     }),
-    { up: 0, total: 0, ueConnections: 0 },
+    {
+      mme: { up: 0, total: 0 },
+      amf: { up: 0, total: 0 },
+      ueConnections: 0,
+    },
   );
 
   return (
@@ -271,10 +345,9 @@ function OperatorsTable({ operators }: { operators: OperatorFigures[] }) {
         <TableHead>
           <TableRow>
             <TableCell sx={headSx}>Operator</TableCell>
+            <TableCell sx={headSx}>4G Core (MMEs)</TableCell>
+            <TableCell sx={headSx}>5G Core (AMFs)</TableCell>
             <TableCell sx={headSx}>User Plane</TableCell>
-            <TableCell sx={headSx} align="right">
-              Core Network Nodes Up
-            </TableCell>
             <TableCell sx={headSx} align="right">
               UE Connections
             </TableCell>
@@ -298,28 +371,25 @@ function OperatorsTable({ operators }: { operators: OperatorFigures[] }) {
                 </Box>
               </TableCell>
               <TableCell>
-                {o.userPlane ? (
-                  <StateChip
-                    state={o.userPlane.state}
-                    hint={userPlaneHint(o.userPlane)}
-                  />
-                ) : (
-                  "N/A"
-                )}
+                <UpText figures={o.mme} />
               </TableCell>
-              <TableCell align="right">
-                {`${nf.format(o.up)} / ${nf.format(o.total)}`}
+              <TableCell>
+                <UpText figures={o.amf} />
               </TableCell>
-              <TableCell align="right">{nf.format(o.ueConnections)}</TableCell>
+              <TableCell>
+                {o.userPlane ? <UserPlaneText status={o.userPlane} /> : "N/A"}
+              </TableCell>
+              <TableCell align="right" sx={tabular}>
+                {nf.format(o.ueConnections)}
+              </TableCell>
             </TableRow>
           ))}
-          <TableRow>
-            <TableCell sx={{ fontWeight: 600 }}>Total</TableCell>
+          <TableRow sx={{ "& td": { fontWeight: 600 } }}>
+            <TableCell>Total</TableCell>
+            <TableCell sx={tabular}>{upTotal(total.mme)}</TableCell>
+            <TableCell sx={tabular}>{upTotal(total.amf)}</TableCell>
             <TableCell />
-            <TableCell align="right" sx={{ fontWeight: 600 }}>
-              {`${nf.format(total.up)} / ${nf.format(total.total)}`}
-            </TableCell>
-            <TableCell align="right" sx={{ fontWeight: 600 }}>
+            <TableCell align="right" sx={tabular}>
               {nf.format(total.ueConnections)}
             </TableCell>
           </TableRow>
@@ -328,6 +398,35 @@ function OperatorsTable({ operators }: { operators: OperatorFigures[] }) {
     </TableContainer>
   );
 }
+
+function SystemItem({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint: string;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip title={hint} arrow describeChild>
+      <Grid size={{ xs: 6, sm: 4, md: "grow" }} tabIndex={0}>
+        <Typography component="dt" variant="body2" color="textSecondary">
+          {label}
+        </Typography>
+        <Typography
+          component="dd"
+          variant="body1"
+          sx={{ m: 0, overflowWrap: "anywhere" }}
+        >
+          {children}
+        </Typography>
+      </Grid>
+    </Tooltip>
+  );
+}
+
+const TILE = { xs: 12, sm: "grow" } as const;
 
 export default function Dashboard() {
   const metrics = useQuery({
@@ -349,14 +448,10 @@ export default function Dashboard() {
   });
 
   const samples = metrics.data ?? [];
-  const memory = sumOf(samples, "process_resident_memory_bytes");
-  const database = sumOf(samples, "ellamocn_database_storage_bytes");
-  const startedAt = sumOf(samples, "process_start_time_seconds");
-  const datapathMemory = sumOf(
-    samples,
-    "ellamocn_user_plane_bpf_map_memory_bytes",
-  );
+  const metricsLoading = metrics.isPending;
+  const metricsFailed = failedToLoad(metrics);
   const aggregation = status.data?.user_plane_aggregation;
+
   const radios = sumOf(samples, "ellamocn_radio_associations", {
     state: "up",
   });
@@ -367,24 +462,36 @@ export default function Dashboard() {
     sumOf(samples, "ellamocn_ue_connections") ??
     (radios === undefined ? undefined : 0);
   const operators = operatorFigures(operatorList.data ?? [], samples);
-  const metricCard = {
-    loading: metrics.isPending,
-    error: failedToLoad(metrics),
-  };
-  const count = (n: number | undefined) =>
-    n === undefined ? "N/A" : nf.format(n);
+
+  const memory = sumOf(samples, "process_resident_memory_bytes");
+  const database = sumOf(samples, "ellamocn_database_storage_bytes");
+  const startedAt = sumOf(samples, "process_start_time_seconds");
+  const datapathMemory = sumOf(
+    samples,
+    "ellamocn_user_plane_bpf_map_memory_bytes",
+  );
+  const mapFill = samples
+    .filter((s) => s.name === "ellamocn_user_plane_bpf_map_entries")
+    .map((s) => {
+      const max = sumOf(samples, "ellamocn_user_plane_bpf_map_max_entries", {
+        map: s.labels.map,
+      });
+      return max ? s.value / max : 0;
+    });
+  const fullest = mapFill.length ? Math.max(...mapFill) : undefined;
 
   return (
     <Box component="section" aria-labelledby="dashboard-title">
       <PageHeader id="dashboard-title" title="Dashboard" />
 
       <Section title="Overview" first>
-        <Grid size={QUARTER}>
+        <Grid size={TILE}>
           <KpiCard
             title="Radios"
             hint="4G and 5G radios connected to Ella MOCN and ready (S1 Setup or NG Setup done). Radios whose setup Ella MOCN refused are counted apart."
             to="/radios"
-            {...metricCard}
+            loading={metricsLoading}
+            error={metricsFailed}
             value={count(radios)}
             detail={
               refusedRadios
@@ -393,7 +500,7 @@ export default function Dashboard() {
             }
           />
         </Grid>
-        <Grid size={QUARTER}>
+        <Grid size={TILE}>
           <KpiCard
             title="Operators"
             hint="Operators configured in Ella MOCN."
@@ -403,31 +510,24 @@ export default function Dashboard() {
             value={count(operatorList.data?.length)}
           />
         </Grid>
-        <Grid size={QUARTER}>
+        <Grid size={TILE}>
           <KpiCard
             title="UE Connections"
             hint="Devices connected through Ella MOCN, across every operator: one per active phone, over 4G (S1) or 5G (NG)."
-            {...metricCard}
+            loading={metricsLoading}
+            error={metricsFailed}
             value={count(ueConnections)}
           />
         </Grid>
-        <Grid size={QUARTER}>
-          <KpiCard
-            title="User-Plane Aggregation"
-            hint="Whether Ella MOCN can relay operators' user traffic (ran.user_plane.enabled in the configuration file). Each operator then turns it on or off."
-            loading={status.isPending}
-            error={failedToLoad(status)}
-            value={
-              aggregation === undefined ? "N/A" : aggregation ? "On" : "Off"
-            }
-          />
-        </Grid>
+      </Section>
+
+      <Section title="Operators">
         <Grid size={12}>
           <Panel
             title="Core Network Nodes and UE Connections"
             to="/operators"
-            loading={metrics.isPending || operatorList.isPending}
-            error={failedToLoad(metrics) || failedToLoad(operatorList)}
+            loading={operatorList.isPending}
+            error={failedToLoad(operatorList)}
             alignTop
           >
             <OperatorsTable operators={operators} />
@@ -436,47 +536,67 @@ export default function Dashboard() {
       </Section>
 
       <Section title="System">
-        <Grid size={QUARTER}>
-          <KpiCard
-            title="Datapath Memory"
-            hint="Kernel memory held by the eBPF tables of the user-plane datapath. Off: user-plane aggregation is off, so the datapath is not loaded."
-            {...metricCard}
-            value={
-              aggregation === false
-                ? "Off"
-                : datapathMemory === undefined
-                  ? "N/A"
-                  : formatBytes(datapathMemory)
-            }
-          />
-        </Grid>
-        <Grid size={QUARTER}>
-          <KpiCard
-            title="Process Memory"
-            hint="RAM used by the MOCN process (resident set size): what the operating system and a container memory limit count."
-            {...metricCard}
-            value={memory === undefined ? "N/A" : formatBytes(memory)}
-          />
-        </Grid>
-        <Grid size={QUARTER}>
-          <KpiCard
-            title="Database Size"
-            hint="Size of the database on disk, its write-ahead log included."
-            {...metricCard}
-            value={database === undefined ? "N/A" : formatBytes(database)}
-          />
-        </Grid>
-        <Grid size={QUARTER}>
-          <KpiCard
-            title="Up Since"
-            hint="Time when the MOCN process was started."
-            {...metricCard}
-            value={
-              startedAt === undefined
-                ? "N/A"
-                : formatDateTime(new Date(startedAt * 1000).toISOString())
-            }
-          />
+        <Grid size={12}>
+          <Card sx={{ borderRadius: 3, boxShadow: 2, p: 2 }}>
+            {metricsLoading ? (
+              <Skeleton variant="rounded" height={40} />
+            ) : metricsFailed ? (
+              <Typography variant="body2" color="error">
+                Failed to load data.
+              </Typography>
+            ) : (
+              <Grid container spacing={2} component="dl" sx={{ m: 0 }}>
+                <SystemItem
+                  label="Uptime"
+                  hint={
+                    startedAt === undefined
+                      ? "Time since the MOCN process was started."
+                      : `Started ${formatDateTime(new Date(startedAt * 1000).toISOString())}.`
+                  }
+                >
+                  {startedAt === undefined
+                    ? "N/A"
+                    : formatUptime(metrics.dataUpdatedAt / 1000 - startedAt)}
+                </SystemItem>
+                <SystemItem
+                  label="Process Memory"
+                  hint="RAM used by the MOCN process (resident set size): what the operating system and a container memory limit count."
+                >
+                  {memory === undefined ? "N/A" : formatBytes(memory)}
+                </SystemItem>
+                <SystemItem
+                  label="Database Size"
+                  hint="Size of the database on disk, its write-ahead log included."
+                >
+                  {database === undefined ? "N/A" : formatBytes(database)}
+                </SystemItem>
+                <SystemItem
+                  label="User-Plane Aggregation"
+                  hint="Whether Ella MOCN can relay operators' user traffic (ran.user_plane.enabled in the configuration file). Each operator then turns it on or off."
+                >
+                  {aggregation === undefined
+                    ? "N/A"
+                    : aggregation
+                      ? "On"
+                      : "Off"}
+                </SystemItem>
+                <SystemItem
+                  label="Datapath Memory"
+                  hint="Kernel memory held by the eBPF tables of the user-plane datapath, and how full the fullest table is. Off: user-plane aggregation is off, so the datapath is not loaded."
+                >
+                  {aggregation === false
+                    ? "Off"
+                    : datapathMemory === undefined
+                      ? "N/A"
+                      : `${formatBytes(datapathMemory)}${
+                          fullest === undefined
+                            ? ""
+                            : ` · ${Math.round(fullest * 100)}% full`
+                        }`}
+                </SystemItem>
+              </Grid>
+            )}
+          </Card>
         </Grid>
       </Section>
     </Box>

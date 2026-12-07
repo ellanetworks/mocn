@@ -70,6 +70,12 @@ type AMFStatus struct {
 }
 
 func withStatus(cfg Config, o db.Operator, resp Operator, ues []ueRecord) Operator {
+	if cfg.IPsec != nil && resp.IPsec != nil {
+		if st, ok := cfg.IPsec.Status(o.ID); ok {
+			resp.IPsec.Status = ipsecStatusResponse(st)
+		}
+	}
+
 	if cfg.Plane != nil && resp.UserPlane != nil {
 		if st, ok := cfg.Plane.Status(o.ID); ok {
 			resp.UserPlane.Status = userPlaneStatusResponse(st)

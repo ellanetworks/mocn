@@ -4,7 +4,7 @@
 
 ## Prerequisites
 
-The cluster must meet the [Kubernetes requirements](https://docs.ellanetworks.com/mocn/reference/system_reqs/#kubernetes).
+The cluster must meet the [Kubernetes requirements](https://docs.ellanetworks.com/mocn/reference/system_reqs/#kubernetes). The pod runs as root with the `NET_ADMIN` and `NET_BIND_SERVICE` capabilities, for its IPsec tunnels to the operators, which needs the `privileged` Pod Security level.
 
 ## Install
 
@@ -57,14 +57,7 @@ See [Install](https://docs.ellanetworks.com/mocn/how_to/install/).
 | `ran.service.s1NodePort` | | Node port of S1, when `ran.service.type` is `NodePort` or `LoadBalancer`. |
 | `ran.service.ngNodePort` | | Node port of NG, when `ran.service.type` is `NodePort` or `LoadBalancer`. |
 | `ran.service.annotations` | `{}` | Annotations of the S1 and NG Service. |
-| `userPlane.enabled` | `false` | Enable [user-plane aggregation](https://docs.ellanetworks.com/mocn/how_to/enable_user_plane_aggregation/) on `ran.address`. Requires `ran.address`. The pod runs as root with the `BPF`, `PERFMON`, `NET_ADMIN` and `NET_RAW` capabilities, which needs the `privileged` Pod Security level. |
-| `ipsec.enabled` | `false` | Run a strongSwan sidecar that terminates [route-based IPsec tunnels](https://docs.ellanetworks.com/mocn/how_to/connect_an_operator_over_ipsec/) to the operators in the pod. Needs the `privileged` Pod Security level. |
-| `ipsec.secretName` | | Secret with the swanctl configuration (`*.conf` files with connections and secrets), mounted at `/etc/swanctl/conf.d`. Required when IPsec is enabled. |
-| `ipsec.interfaces` | `[]` | xfrm interfaces, one per operator, each with `name`, `id` (the connection's `if_id_in` and `if_id_out`), `address` (Ella MOCN's address toward the operator, in CIDR notation), `mtu` and `routes` (the operator's networks). |
-| `ipsec.image.repository` | `docker.io/strongx509/strongswan` | strongSwan image. The default image is amd64 only. |
-| `ipsec.image.tag` | `6.1.0` | strongSwan image tag. |
-| `ipsec.image.digest` | digest of `6.1.0` | strongSwan image digest. Takes precedence over `ipsec.image.tag`. |
-| `ipsec.image.pullPolicy` | `IfNotPresent` | strongSwan image pull policy. |
+| `userPlane.enabled` | `false` | Enable [user-plane aggregation](https://docs.ellanetworks.com/mocn/how_to/enable_user_plane_aggregation/) on `ran.address`. Requires `ran.address`. The pod also gets the `BPF`, `PERFMON` and `NET_RAW` capabilities. |
 | `config` | `logging.level: info` | [Configuration file](https://docs.ellanetworks.com/mocn/reference/config_file/) content, merged over the database, API and signalling settings that the chart sets. |
 | `image.repository` | `ghcr.io/ellanetworks/ella-mocn` | Image repository. |
 | `image.tag` | chart `appVersion` | Image tag. |
@@ -88,7 +81,7 @@ See [Install](https://docs.ellanetworks.com/mocn/how_to/install/).
 | `serviceAccount.create` | `true` | Create a service account. |
 | `serviceAccount.name` | `<release>` | Service account name. |
 | `serviceAccount.annotations` | `{}` | Service account annotations. |
-| `openshift.securityContextConstraints.create` | `auto` | Create a SecurityContextConstraints that grants the pod its security context. `auto` creates it on OpenShift with `userPlane.enabled` or `ipsec.enabled`. |
+| `openshift.securityContextConstraints.create` | `auto` | Create a SecurityContextConstraints that grants the pod its security context. `auto` creates it on OpenShift. |
 | `seLinuxOptions` | `type: spc_t` on OpenShift with `userPlane.enabled` | SELinux options of the Ella MOCN container. Loading eBPF programs on an SELinux-enforcing node needs a type such as `spc_t`. |
 | `serviceMonitor.enabled` | `false` | Create a Prometheus Operator ServiceMonitor for `/api/v1/metrics`. |
 | `serviceMonitor.interval` | `30s` | Scrape interval. |
