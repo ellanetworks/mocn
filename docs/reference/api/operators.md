@@ -43,7 +43,7 @@ This path returns the operators, sorted by name, with the state of their MMEs an
 | `ipsec.local_id`            | string  | Ella MOCN's IKE identity. Absent when it is the default. |
 | `ipsec.auth`                | string  | `certificate` or `psk`. |
 | `ipsec.operator_ca`         | string  | PEM certificates Ella MOCN trusts for the SeGW. Only with `certificate`. |
-| `ipsec.psk_set`             | boolean | `true` when a pre-shared key is stored. The pre-shared key is never returned. |
+| `ipsec.psk_set`             | boolean | `true` when a pre-shared key is stored. |
 | `ipsec.inner_addresses`     | array   | Ella MOCN's addresses inside the tunnel, IPv4 first. |
 | `ipsec.operator_networks`   | array   | The operator's networks reached through the tunnel. |
 | `ipsec.certificate`         | object  | The certificate Ella MOCN authenticates with to the SeGW: `origin`, `subject`, `sans`, `not_after` and `warnings`, as in [Get the IPsec Certificate](#get-the-ipsec-certificate). Absent when none is installed. |
@@ -177,11 +177,11 @@ The state of the operator's user plane, derived from the host's routes and not s
 
 ### IPsec Status
 
-The state of the operator's IPsec tunnel, learned from charon and not stored.
+The state of the operator's IPsec tunnel.
 
 | Field                          | Type   | Description |
 | ------------------------------ | ------ | ----------- |
-| `state`                        | string | `up`: the IKE SA and one Child SA per operator network are established. `connecting`: Ella MOCN is connecting to the SeGW. `down`: the last attempt failed; Ella MOCN tries again with backoff, up to every 2 minutes. `unavailable`: charon is not reachable. |
+| `state`                        | string | `up`: the IKE SA and one Child SA per operator network are established. `connecting`: Ella MOCN is connecting to the SeGW. `down`: the last attempt failed. `unavailable`: charon is not reachable. |
 | `segw_address`                 | string | The SeGW address of the tunnel or of the last attempt. Absent before the first attempt. |
 | `since`                        | string | When the tunnel entered its current state. |
 | `reason`                       | string | Class of `error`. `no_answer`: the SeGW did not answer. `resolve_failed`: `segw.address` did not resolve. `auth_failed`: authentication failed, on either side. `certificate_invalid`: a certificate is not trusted, is revoked, has no CRL distribution point, or does not meet the profile. `certificate_missing`: `auth` is `certificate` and no certificate is installed. `proposal_rejected`: no common algorithms or traffic selectors. `config_invalid`: the settings cannot be applied on the host. `other`: any other error. Absent when `error` is absent and while `unavailable`. |
@@ -336,7 +336,7 @@ This path returns the operator as [Get an Operator](#get-an-operator) returns it
 | `user_plane.aggregation`      | boolean | No       | Default `true` when `ran.user_plane.enabled` is `true` in the configuration file, `false` otherwise. `true` gets `400` when it is `false`. |
 | `ipsec`                       | object  | No       | Absent for no IPsec. |
 | `ipsec.segw`                  | object  | Yes      | The operator's SeGW. |
-| `ipsec.segw.address`          | string  | Yes      | IP address, or FQDN resolved again at each connection attempt; each resolved address is tried in turn. An IP address is in none of the `ipsec.operator_networks` of any operator. |
+| `ipsec.segw.address`          | string  | Yes      | IP address or FQDN. An IP address is in none of the `ipsec.operator_networks` of any operator. |
 | `ipsec.segw.id`               | string  | With `certificate` | The SeGW's IKE identity: an FQDN, an IP address, or a DN with `CN`, `O`, `OU`, `C`, `ST`, `L` and `DC`, up to 255 characters. The SeGW's certificate must carry it. Default with `psk`: `ipsec.segw.address`. |
 | `ipsec.local_id`              | string  | No       | Ella MOCN's IKE identity, in the same forms as `ipsec.segw.id`. Default with `certificate`: the first DNS name or IP address in the installed certificate's subjectAltName, or its subject when it has none. Default with `psk`: Ella MOCN's outer address. With `certificate`, the installed certificate, if any, must carry it. With `psk`, operators that share an `ipsec.segw.id` each set a different one. |
 | `ipsec.auth`                  | string  | Yes      | `certificate` or `psk`. |
@@ -508,7 +508,7 @@ Closes the operator's IPsec tunnel and connects again, resolving `ipsec.segw.add
 
 ## Get the IPsec Certificate
 
-Returns the certificate Ella MOCN authenticates with to the operator's SeGW. It gets `404` with `No certificate` when none is installed. The private key is never returned.
+Returns the certificate Ella MOCN authenticates with to the operator's SeGW. It gets `404` with `No certificate` when none is installed.
 
 | Method | Path                                         |
 | ------ | -------------------------------------------- |
@@ -522,7 +522,7 @@ Returns the certificate Ella MOCN authenticates with to the operator's SeGW. It 
 | `subject`   | string | Subject of the certificate. |
 | `sans`      | array  | DNS names and IP addresses in the certificate's subjectAltName. |
 | `not_after` | string | Expiry time. |
-| `warnings`  | array  | Where the certificate departs from the recommendations of the SEG certificate profile of TS 33.310 clauses 6.1.1 and 6.1.3: no DNS name or IP address in the subjectAltName, an extended key usage without `ipsecIKE`, or a short RSA key. Empty when none. |
+| `warnings`  | array  | Warnings about the certificate: no DNS name or IP address in the subjectAltName, an extended key usage without `ipsecIKE`, or an RSA key shorter than 3072 bits, with PKCS#1 v1.5 padding, that expires after 2030. Empty when none. |
 | `chain`     | string | Certificate chain in PEM, the certificate first. |
 
 ### Sample Response
@@ -542,7 +542,7 @@ Returns the certificate Ella MOCN authenticates with to the operator's SeGW. It 
 
 ## Install the IPsec Certificate
 
-Installs the certificate Ella MOCN authenticates with to the operator's SeGW, and returns it as [Get the IPsec Certificate](#get-the-ipsec-certificate) does. An operator whose tunnel is `up` reauthenticates with the new certificate.
+Installs the certificate Ella MOCN authenticates with to the operator's SeGW, and returns it as [Get the IPsec Certificate](#get-the-ipsec-certificate) does.
 
 | Method | Path                                         |
 | ------ | -------------------------------------------- |
@@ -553,7 +553,7 @@ Installs the certificate Ella MOCN authenticates with to the operator's SeGW, an
 | Field               | Type   | Required | Description |
 | ------------------- | ------ | -------- | ----------- |
 | `certificate_chain` | string | Yes      | PEM, 1 to 8 certificates, the certificate first and each signed by the next. |
-| `private_key`       | string | No       | Unencrypted PEM key: PKCS#8, PKCS#1 or SEC 1. RSA of at least 2048 bits with a public exponent of at least 65537, ECDSA of at least 256 bits, or Ed25519. Never returned. |
+| `private_key`       | string | No       | Unencrypted PEM key: PKCS#8, PKCS#1 or SEC 1. RSA of at least 2048 bits with a public exponent of at least 65537, ECDSA of at least 256 bits, or Ed25519. |
 
 | `private_key` | Certificate's key                   | Result |
 | ------------- | ----------------------------------- | ------ |
@@ -566,7 +566,7 @@ It gets `400` when the certificate does not match the key, when a certificate is
 
 ## Generate an IPsec CSR
 
-Generates an ECDSA P-256 key and a CSR that requests a critical digitalSignature key usage, and replaces any pending CSR. The installed certificate stays in use until a certificate for the CSR is installed. Returns `201`.
+Generates an ECDSA P-256 key and a CSR that requests a critical digitalSignature key usage, and replaces any pending CSR. Returns `201`.
 
 | Method | Path                                 |
 | ------ | ------------------------------------ |

@@ -28,4 +28,4 @@ Ella MOCN uses eBPF to relay subscriber traffic between the radios and the opera
 ## More information
 
 - [How to Enable User-Plane Aggregation](../how_to/enable_user_plane_aggregation.md).
-- [How to Connect an Operator over IPsec](../how_to/connect_an_operator_over_ipsec.md).
+- [How to Connect an Operator over IPsec](../how_to/connect_an_operator.md#connect-over-ipsec).

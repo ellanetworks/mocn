@@ -58,7 +58,7 @@ See [Install](https://docs.ellanetworks.com/mocn/how_to/install/).
 | `ran.service.ngNodePort` | | Node port of NG, when `ran.service.type` is `NodePort` or `LoadBalancer`. |
 | `ran.service.annotations` | `{}` | Annotations of the S1 and NG Service. |
 | `userPlane.enabled` | `false` | Enable [user-plane aggregation](https://docs.ellanetworks.com/mocn/how_to/enable_user_plane_aggregation/) on `ran.address`. Requires `ran.address`. The pod runs as root with the `BPF`, `PERFMON`, `NET_ADMIN`, `NET_RAW` and `DAC_OVERRIDE` capabilities, which needs the `privileged` Pod Security level. |
-| `ipsec.enabled` | `false` | Run charon, from the Ella MOCN image, as a sidecar for [IPsec to the operators](https://docs.ellanetworks.com/mocn/how_to/connect_an_operator_over_ipsec/). The pod runs as root, Ella MOCN gets `NET_ADMIN` and `DAC_OVERRIDE`, and charon gets `NET_ADMIN` and `NET_BIND_SERVICE`, which needs the `privileged` Pod Security level. |
+| `ipsec.enabled` | `false` | Run charon, from the Ella MOCN image, as a sidecar for [IPsec to the operators](https://docs.ellanetworks.com/mocn/how_to/connect_an_operator/#connect-over-ipsec). The pod runs as root, Ella MOCN gets `NET_ADMIN` and `DAC_OVERRIDE`, and charon gets `NET_ADMIN` and `NET_BIND_SERVICE`, which needs the `privileged` Pod Security level. |
 | `config` | `logging.level: info` | [Configuration file](https://docs.ellanetworks.com/mocn/reference/config_file/) content, merged over the database, API and signalling settings that the chart sets. |
 | `image.repository` | `ghcr.io/ellanetworks/ella-mocn` | Image repository. |
 | `image.tag` | chart `appVersion` | Image tag. |

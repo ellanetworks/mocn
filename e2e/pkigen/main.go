@@ -75,7 +75,7 @@ func run(dir, crlURL string) error {
 		cdp       []string
 	}{
 		{"segw", "segw.e2e.example", []string{crlURL}},
-		{"mocn", "mocn.e2e.example", nil},
+		{"mocn", "mocn.e2e.example", []string{crlURL}},
 	} {
 		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 		if err != nil {
