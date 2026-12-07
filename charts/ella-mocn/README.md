@@ -4,7 +4,7 @@
 
 ## Prerequisites
 
-The cluster must meet the [Kubernetes requirements](https://docs.ellanetworks.com/mocn/reference/system_reqs/#kubernetes). The pod runs as root with the `NET_ADMIN`, `NET_BIND_SERVICE` and `DAC_OVERRIDE` capabilities, for its IPsec tunnels to the operators, which needs the `privileged` Pod Security level.
+The cluster must meet the [Kubernetes requirements](https://docs.ellanetworks.com/mocn/reference/system_reqs/#kubernetes). The pod runs as root with the `NET_ADMIN` and `NET_BIND_SERVICE` capabilities, for its IPsec tunnels to the operators, which needs the `privileged` Pod Security level.
 
 ## Install
 

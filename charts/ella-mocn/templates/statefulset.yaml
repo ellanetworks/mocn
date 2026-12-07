@@ -76,9 +76,9 @@ spec:
             capabilities:
               drop: ["ALL"]
               {{- if .Values.userPlane.enabled }}
-              add: ["NET_ADMIN", "NET_BIND_SERVICE", "DAC_OVERRIDE", "BPF", "PERFMON", "NET_RAW"]
+              add: ["NET_ADMIN", "NET_BIND_SERVICE", "BPF", "PERFMON", "NET_RAW"]
               {{- else }}
-              add: ["NET_ADMIN", "NET_BIND_SERVICE", "DAC_OVERRIDE"]
+              add: ["NET_ADMIN", "NET_BIND_SERVICE"]
               {{- end }}
           {{- with .Values.resources }}
           resources:

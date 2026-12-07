@@ -25,5 +25,5 @@ Ella MOCN should work on most Kubernetes distributions. It has been validated on
 | **RAN network** | Radios reach Ella MOCN's S1 and NG ports, either through an SCTP `LoadBalancer` or `NodePort` Service, or at the pod's address on a [Multus](https://github.com/k8snetworkplumbingwg/multus-cni) network. On a Multus network, the Helm chart uses the `macvlan` and `static` [CNI plugins](https://github.com/containernetworking/plugins). |
 | **User-plane aggregation** | A Multus network, with the `tuning` CNI plugin allowed to set `net.ipv4.ip_forward` and `net.ipv6.conf.all.forwarding` |
 | **Pod Security** | `privileged` |
-| **Capabilities** | `NET_ADMIN`, `NET_BIND_SERVICE` and `DAC_OVERRIDE`, plus `BPF`, `PERFMON` and `NET_RAW` with user-plane aggregation |
+| **Capabilities** | `NET_ADMIN` and `NET_BIND_SERVICE`, plus `BPF`, `PERFMON` and `NET_RAW` with user-plane aggregation |
 | **Storage** | A default StorageClass with `ReadWriteOnce` volumes |
