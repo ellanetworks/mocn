@@ -11,7 +11,7 @@ Ella MOCN is a Multi-Operator Core Network (MOCN) gateway. It lets one neutral h
   <figcaption>Neutral host architecture</figcaption>
 </figure>
 
-## What each side sees
+## Each side only sees Ella MOCN
 
 - **Radios** connect to Ella MOCN as if it were their core. They broadcast the networks of every operator they serve, and need no per-operator configuration.
 - **Each operator** sees Ella MOCN as a single base station. The operator provisions one node, however large the neutral host's network grows.
@@ -19,6 +19,17 @@ Ella MOCN is a Multi-Operator Core Network (MOCN) gateway. It lets one neutral h
 Adding an operator does not touch the radios, and adding a radio does not involve the operators.
 
 When a phone connects, it picks one of the networks the radio broadcasts, and Ella MOCN sends its signalling to the operator that owns that network.
+
+## IPsec to operators
+
+Ella MOCN integrates with operator cores over IPsec tunnels. It keeps one tunnel per operator, to that operator's security gateway (SeGW).
+
+Ella MOCN includes [charon](https://docs.strongswan.org/docs/latest/daemons/charon.html), strongSwan's IKE daemon. For each operator, Ella MOCN gives charon the operator's settings, and charon authenticates with the operator's SeGW and sets up the encrypted tunnel. Ella MOCN then sends its traffic for that operator through the tunnel: signalling to the MMEs and AMFs, and subscriber traffic with [user-plane aggregation](user_plane_aggregation_with_ebpf.md).
+
+Ella MOCN and the SeGW authenticate each other in one of two ways, chosen per operator:
+
+- **Certificates (default)**: Ella MOCN and each operator's SeGW prove who they are with certificates. Each operator gives Ella MOCN its CA certificate, and its CA signs a certificate for Ella MOCN.
+- **Pre-shared Keys**: Both sides know the same secret. It is simpler to set up, but anyone who learns the key can impersonate Ella MOCN, and both sides must change it together.
 
 ## Mobility
 

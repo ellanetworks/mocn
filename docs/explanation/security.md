@@ -43,7 +43,7 @@ Ella MOCN supports TLS `1.2` and `1.3`.
 
 ### Operators
 
-Ella MOCN can reach each operator's core through an encrypted IPsec tunnel to the operator's security gateway. See [IPsec to Operators](ipsec.md).
+Ella MOCN can reach each operator's core through an encrypted IPsec tunnel to the operator's security gateway. See [IPsec to operators](architecture.md#ipsec-to-operators).
 
 ### Radios
 

@@ -54,7 +54,6 @@ nav = [
     "explanation/index.md",
     { "Architecture" = "explanation/architecture.md" },
     { "Security" = "explanation/security.md" },
-    { "IPsec to Operators" = "explanation/ipsec.md" },
     { "Single Sign-On" = "explanation/single_sign_on.md" },
     { "User-Plane Aggregation with eBPF" = "explanation/user_plane_aggregation_with_ebpf.md" },
   ] },
