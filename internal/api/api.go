@@ -170,6 +170,11 @@ func routes(cfg Config, a *auth) []route {
 		{"PUT /api/v1/operators/{name}", permUpdateOperators, updateOperator(a)},
 		{"DELETE /api/v1/operators/{name}", permUpdateOperators, deleteOperator(a)},
 		{"POST /api/v1/operators/{name}/ipsec/reset", permUpdateOperators, resetIPsec(a)},
+		{"GET /api/v1/operators/{name}/ipsec/certificate", permReadOperators, getIPsecCertificate(cfg)},
+		{"PUT /api/v1/operators/{name}/ipsec/certificate", permUpdateOperators, installIPsecCertificate(a)},
+		{"POST /api/v1/operators/{name}/ipsec/csr", permUpdateOperators, createIPsecCSR(a)},
+		{"GET /api/v1/operators/{name}/ipsec/csr", permReadOperators, getIPsecCSR(cfg)},
+		{"DELETE /api/v1/operators/{name}/ipsec/csr", permUpdateOperators, deleteIPsecCSR(a)},
 
 		{"GET /api/v1/radios", permReadOperators, listRadios(cfg)},
 		{"GET /api/v1/radios/{ref}", permReadOperators, getRadio(cfg)},
@@ -180,12 +185,6 @@ func routes(cfg Config, a *auth) []route {
 		{"GET /api/v1/radio-allowlist/{ref}", permReadOperators, getAllowedRadio(cfg)},
 		{"PUT /api/v1/radio-allowlist/{ref}", permUpdateRadioAllowlist, updateAllowedRadio(a)},
 		{"DELETE /api/v1/radio-allowlist/{ref}", permUpdateRadioAllowlist, deleteAllowedRadio(a)},
-
-		{"GET /api/v1/certificates", permReadCertificates, listCertificates(cfg)},
-		{"POST /api/v1/certificates", permUpdateCertificates, createCertificate(a)},
-		{"GET /api/v1/certificates/{name}", permReadCertificates, getCertificate(cfg)},
-		{"PUT /api/v1/certificates/{name}/chain", permUpdateCertificates, updateCertificateChain(a)},
-		{"DELETE /api/v1/certificates/{name}", permUpdateCertificates, deleteCertificate(a)},
 
 		{"GET /api/v1/users", permManageUsers, a.needsLogin(listUsers(a))},
 		{"POST /api/v1/users", permManageUsers, a.needsLogin(createUser(a))},

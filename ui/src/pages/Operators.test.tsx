@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { json, readOnlyAuth } from "@/test/render";
 import {
   operatorB,
@@ -34,19 +34,28 @@ describe("Operators", () => {
     ).toBeInTheDocument();
     expect(
       screen.getAllByRole("columnheader").map((h) => h.textContent),
-    ).toEqual(["Name", "PLMNs", "UE Connections", "PWS", "Core Network Nodes"]);
+    ).toEqual([
+      "Name",
+      "PLMNs",
+      "UE Connections",
+      "PWS",
+      "IPsec",
+      "Core Network Nodes",
+    ]);
     expect(cells(await rowOf("Operator A"))).toEqual([
       "Operator A",
       "001-01, 001-02",
       "3",
-      "PWS",
+      "Yes",
+      "Off",
       "2/5 up",
     ]);
     expect(cells(await rowOf("Operator B"))).toEqual([
       "Operator B",
       "315-010",
       "0",
-      "",
+      "No",
+      "Off",
       "None",
     ]);
     expect(screen.getByRole("link", { name: "Operator A" })).toHaveAttribute(
@@ -70,28 +79,6 @@ describe("Operators", () => {
         name: "Devices connected to the operator's core: one per active phone, over 4G (S1) or 5G (NG).",
       }),
     ).toBeInTheDocument();
-  });
-
-  it("deletes an operator from the list after confirming", async () => {
-    const requests = serve();
-
-    renderAt("/operators");
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Delete Operator B" }),
-    );
-    const dialog = screen.getByRole("dialog", { name: "Delete Operator" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
-
-    expect(
-      await screen.findByText("Operator deleted successfully."),
-    ).toBeInTheDocument();
-    await waitFor(() =>
-      expect(screen.queryByText("Operator B")).not.toBeInTheDocument(),
-    );
-    expect(location()).toBe("/operators");
-    expect(requests).toEqual([
-      { method: "DELETE", path: "/api/v1/operators/Operator B" },
-    ]);
   });
 
   it("opens an operator from its name", async () => {
@@ -138,7 +125,7 @@ describe("Operators", () => {
 
     renderAt("/operators", readOnlyAuth);
 
-    expect(cells(await rowOf("Operator A"))).toHaveLength(5);
+    expect(cells(await rowOf("Operator A"))).toHaveLength(6);
     expect(
       screen.queryByRole("button", { name: "Create" }),
     ).not.toBeInTheDocument();

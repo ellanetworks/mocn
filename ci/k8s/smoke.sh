@@ -300,14 +300,26 @@ step "Turn on IPsec"
 kubectl label namespace "${NS}" pod-security.kubernetes.io/enforce=privileged --overwrite
 EXTRA_VALUES=(--set ipsec.enabled=true)
 deploy "${IMAGE}" ipsec
-operator="$(jq -n '{
+pki="$(mktemp -d)"
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 -subj "/CN=Smoke CA/O=Smoke" \
+  -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" \
+  -keyout "${pki}/ca.key" -out "${pki}/ca.pem" 2>/dev/null
+openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=mocn.smoke.example/O=Smoke" \
+  -keyout "${pki}/mocn.key" -out "${pki}/mocn.csr" 2>/dev/null
+printf 'subjectAltName=DNS:mocn.smoke.example\nkeyUsage=critical,digitalSignature\ncrlDistributionPoints=URI:http://crl.smoke.example/ca.crl\n' >"${pki}/ext.cnf"
+openssl x509 -req -in "${pki}/mocn.csr" -CA "${pki}/ca.pem" -CAkey "${pki}/ca.key" -CAcreateserial -days 1 \
+  -extfile "${pki}/ext.cnf" -out "${pki}/mocn.pem" 2>/dev/null
+operator="$(jq -n --arg ca "$(cat "${pki}/ca.pem")" '{
   name: "IPsec smoke", plmns: [{mcc: "001", mnc: "99"}],
   global_enb_id: {plmn: {mcc: "001", mnc: "99"}, enb_id_type: "macro", enb_id: 1},
   mmes: [{tnl_addresses: ["10.45.0.1"]}],
-  ipsec: {segw: {address: "203.0.113.1"}, auth: "psk", psk: "smoke test pre-shared key",
+  ipsec: {segw: {address: "203.0.113.1", id: "segw.smoke.example"}, auth: "certificate", operator_ca: $ca,
     inner_addresses: ["192.0.2.10"], operator_networks: ["10.45.0.0/16"]}
 }')"
 api /operators -X POST -H 'Content-Type: application/json' -d "${operator}" >/dev/null
+jq -n --arg chain "$(cat "${pki}/mocn.pem" "${pki}/ca.pem")" --arg key "$(cat "${pki}/mocn.key")" \
+  '{certificate_chain: $chain, private_key: $key}' \
+  | api /operators/IPsec%20smoke/ipsec/certificate -X PUT -H 'Content-Type: application/json' -d @- >/dev/null
 state=""
 for _ in $(seq 60); do
   state="$(api '/operators/IPsec%20smoke' | jq -r '.result.ipsec.status.state // empty')"

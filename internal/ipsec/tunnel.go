@@ -89,7 +89,7 @@ func operatorIDOf(conn string) (int64, bool) {
 	return id, err == nil
 }
 
-func tunnelOf(o db.Operator, cert func(name string) (db.Certificate, error)) (tunnel, error) {
+func tunnelOf(o db.Operator) (tunnel, error) {
 	p := o.IPsec
 
 	if o.ID <= 0 || o.ID > maxOperatorID {
@@ -115,18 +115,14 @@ func tunnelOf(o db.Operator, cert func(name string) (db.Certificate, error)) (tu
 		return t, nil
 	}
 
-	c, err := cert(p.Certificate)
-	if err != nil && !errors.Is(err, db.ErrNotFound) {
-		return tunnel{}, fmt.Errorf("%w: certificate %s: %w", errTransient, p.Certificate, err)
-	}
-
-	if err != nil {
-		return tunnel{}, fmt.Errorf("certificate %s: %w", p.Certificate, err)
+	c := o.Certificate
+	if c == nil || c.Chain == "" {
+		return tunnel{}, errCertificateMissing
 	}
 
 	chain, err := pki.ParseChain(c.Chain)
 	if err != nil {
-		return tunnel{}, fmt.Errorf("certificate %s: %w", p.Certificate, err)
+		return tunnel{}, fmt.Errorf("certificate: %w", err)
 	}
 
 	cas, err := pki.ParseChain(p.OperatorCA)
@@ -147,7 +143,7 @@ func tunnelOf(o db.Operator, cert func(name string) (db.Certificate, error)) (tu
 	}
 
 	if t.KeyID, err = keyID(chain[0]); err != nil {
-		return tunnel{}, fmt.Errorf("certificate %s: %w", p.Certificate, err)
+		return tunnel{}, fmt.Errorf("certificate: %w", err)
 	}
 
 	if t.LocalID == "" {
@@ -157,7 +153,7 @@ func tunnelOf(o db.Operator, cert func(name string) (db.Certificate, error)) (tu
 	return t, nil
 }
 
-var errTransient = errors.New("temporarily unavailable")
+var errCertificateMissing = errors.New("no certificate is installed")
 
 func earliestExpiry(certs []*x509.Certificate) time.Time {
 	var first time.Time

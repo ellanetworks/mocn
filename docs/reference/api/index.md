@@ -24,8 +24,8 @@ These paths take no token: `GET /api/v1/livez`, `GET /api/v1/readyz`, `GET /api/
 | Role            | `role_id` | Allows |
 | --------------- | --------- | ------ |
 | Admin           | `1`       | Everything. |
-| Read Only       | `2`       | Reading [operators](operators.md), [radios](radios.md), the [radio allowlist](radio_allowlist.md), [certificates](certificates.md) and [UE connections](ue_connections.md). Private keys and pre-shared keys are never returned. |
-| Network Manager | `3`       | Read Only, plus writing operators, the radio allowlist and certificates. |
+| Read Only       | `2`       | Reading [operators](operators.md), [radios](radios.md), the [radio allowlist](radio_allowlist.md) and [UE connections](ue_connections.md). Private keys and pre-shared keys are never returned. |
+| Network Manager | `3`       | Read Only, plus writing operators, including their IPsec certificates, and the radio allowlist. |
 
 ## Responses
 

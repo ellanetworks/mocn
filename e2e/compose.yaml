@@ -161,6 +161,7 @@ services:
     network_mode: service:mocn
     volumes:
       - charon-run:/run/charon
+      - ./.pki:/pki:ro
 
   segw:
     image: ella-mocn-e2e/mocn
@@ -178,6 +179,8 @@ services:
       - ./segw/start.sh:/start.sh:ro
       - ./segw/strongswan.conf:/strongswan.conf:ro
       - ./segw/swanctl.conf:/swanctl.conf:ro
+      - ./.pki:/pki:ro
+      - ./.pki/segw.key:/private/segw.key:ro
     networks:
       transport:
         ipv4_address: 10.90.5.40

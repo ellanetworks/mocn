@@ -216,6 +216,25 @@ func TestCheck(t *testing.T) {
 		KeyUsage: x509.KeyUsageCertSign,
 	}, rsaKey, nil)
 
+	nonRepudiation := segTemplate()
+	nonRepudiation.KeyUsage = x509.KeyUsageContentCommitment
+
+	if err := pki.Check([]*x509.Certificate{issue(t, nonRepudiation, key, &ca).cert}, key.Public(), now); err != nil {
+		t.Fatalf("Check with nonRepudiation = %v", err)
+	}
+
+	noKeyUsage := segTemplate()
+	noKeyUsage.KeyUsage = 0
+
+	encipherment := segTemplate()
+	encipherment.KeyUsage = x509.KeyUsageKeyEncipherment
+
+	noSAN := segTemplate()
+	noSAN.DNSNames, noSAN.IPAddresses = nil, nil
+
+	noCRL := segTemplate()
+	noCRL.CRLDistributionPoints = nil
+
 	for name, tc := range map[string]struct {
 		chain []*x509.Certificate
 		key   crypto.PublicKey
@@ -228,6 +247,10 @@ func TestCheck(t *testing.T) {
 		"wrong CA":        {[]*x509.Certificate{leaf.cert, other.cert}, key.Public(), "is not signed by certificate 2"},
 		"reversed":        {[]*x509.Certificate{ca.cert, leaf.cert}, ca.key.Public(), "is not signed by certificate 2"},
 		"RSA CA, SHA-1":   {[]*x509.Certificate{issue(t, &x509.Certificate{SignatureAlgorithm: x509.SHA1WithRSA}, key, &rsaCA).cert}, key.Public(), "SHA-1"},
+		"no key usage":    {[]*x509.Certificate{issue(t, noKeyUsage, key, &ca).cert}, key.Public(), "key usage must be critical"},
+		"encipherment":    {[]*x509.Certificate{issue(t, encipherment, key, &ca).cert}, key.Public(), "key usage must be critical"},
+		"no SAN":          {[]*x509.Certificate{issue(t, noSAN, key, &ca).cert}, key.Public(), "no subjectAltName"},
+		"no CRL":          {[]*x509.Certificate{issue(t, noCRL, key, &ca).cert}, key.Public(), "no CRL distribution point"},
 		"RSA CA, expired": {[]*x509.Certificate{leaf.cert, issue(t, &x509.Certificate{NotAfter: now.Add(-time.Minute), NotBefore: now.AddDate(-1, 0, 0), IsCA: true, BasicConstraintsValid: true}, ca.key, nil).cert}, key.Public(), "certificate 2 of the chain"},
 	} {
 		err := pki.Check(tc.chain, tc.key, now)
@@ -247,8 +270,8 @@ func TestWarnings(t *testing.T) {
 	}
 
 	bare := issue(t, &x509.Certificate{Subject: pkix.Name{CommonName: "bare"}}, newKey(t), &ca)
-	if got := pki.Warnings(bare.cert); len(got) != 3 {
-		t.Fatalf("Warnings of a bare certificate = %q, want 3", got)
+	if got := pki.Warnings(bare.cert); len(got) != 1 {
+		t.Fatalf("Warnings of a bare certificate = %q, want 1", got)
 	}
 
 	nonRepudiation := segTemplate()

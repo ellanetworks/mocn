@@ -40,9 +40,6 @@ export const ENB_ID_TYPE_LABELS: Record<ENBIDType, string> = {
 export const PWS_HELP =
   "The operator whose core sends emergency warnings (PWS) to every cell, through the common CBC.";
 
-export const USER_PLANE_AGGREGATION_HELP =
-  "Whether this operator's user traffic goes through Ella MOCN. Off: radios exchange user traffic directly with the operator's gateways.";
-
 export const USER_PLANE_STATUS_HELP =
   "Ready: Ella MOCN relays this operator's new sessions. Unavailable: Ella MOCN refuses them; UEs still register. Off: user-plane aggregation is off.";
 
@@ -386,7 +383,6 @@ const ipsecBody = ({
   segw,
   local_id,
   auth,
-  certificate,
   operator_ca,
   psk,
   inner_addresses,
@@ -395,7 +391,6 @@ const ipsecBody = ({
   segw,
   local_id,
   auth,
-  certificate,
   operator_ca,
   psk,
   inner_addresses,

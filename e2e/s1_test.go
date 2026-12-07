@@ -10,9 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -55,7 +57,7 @@ var labs = []lab{
 		core: "open5gs-b", coreLog: open5gsMMELog("open5gs-b"), dn: "10.46.0.1", dnHost: "open5gs-b", enb: "srsenb-b",
 		radio: "eNB:001-02:MacroeNB-0019c", srsue: "srsue-b", imsi: "001020000000002", ueNet: "10.46.", pagedUE: true,
 		ipsec: map[string]any{
-			"segw": map[string]string{"address": "10.90.5.40"}, "auth": "psk", "psk": "e2e pre-shared key for operator b",
+			"segw": map[string]string{"address": "10.90.5.40", "id": "segw.e2e.example"}, "auth": "certificate",
 			"inner_addresses": []string{"192.0.2.30"}, "operator_networks": []string{"10.90.0.11", "10.90.0.13"},
 		},
 	},
@@ -90,6 +92,27 @@ func open5gsMMELog(core string) coreLog {
 		serviceRequest: []string{"[{imsi}] Service request"},
 		detached:       []string{"Detach request"},
 	}
+}
+
+type labPKI struct {
+	ca, chain, key string
+}
+
+func readLabPKI(t *testing.T) labPKI {
+	t.Helper()
+
+	read := func(name string) string {
+		data, err := os.ReadFile(filepath.Join(".pki", name))
+		if err != nil {
+			t.Fatalf("read the lab PKI: %v", err)
+		}
+
+		return string(data)
+	}
+
+	ca := read("ca.pem")
+
+	return labPKI{ca: ca, chain: read("mocn.pem") + ca, key: read("mocn.key")}
 }
 
 type client struct {
@@ -424,6 +447,8 @@ func setUp(ctx context.Context, t *testing.T) *client {
 
 	c.token = login.Token
 
+	pki := readLabPKI(t)
+
 	for _, l := range labs {
 		op := map[string]any{
 			"name":          l.operator,
@@ -435,7 +460,9 @@ func setUp(ctx context.Context, t *testing.T) *client {
 		}
 
 		if l.ipsec != nil {
-			op["ipsec"] = l.ipsec
+			ipsec := maps.Clone(l.ipsec)
+			ipsec["operator_ca"] = pki.ca
+			op["ipsec"] = ipsec
 		}
 
 		status, err = c.do(ctx, http.MethodPost, "/api/v1/operators", op, nil)
@@ -445,6 +472,13 @@ func setUp(ctx context.Context, t *testing.T) *client {
 
 		if err != nil {
 			t.Fatalf("configure operator %s: %v", l.operator, err)
+		}
+
+		if l.ipsec != nil {
+			body := map[string]string{"certificate_chain": pki.chain, "private_key": pki.key}
+			if _, err := c.do(ctx, http.MethodPut, "/api/v1/operators/"+l.operator+"/ipsec/certificate", body, nil); err != nil {
+				t.Fatalf("install the lab certificate for %s: %v", l.operator, err)
+			}
 		}
 	}
 

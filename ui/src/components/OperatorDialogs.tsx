@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import {
   Box,
   Button,
@@ -6,7 +6,6 @@ import {
   FormControlLabel,
   FormHelperText,
   FormLabel,
-  IconButton,
   MenuItem,
   Radio,
   RadioGroup,
@@ -16,14 +15,16 @@ import {
   Tooltip,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
-import DeleteIcon from "@mui/icons-material/Delete";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { RemoveRowButton } from "@/components/FieldButtons";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import EditDialog from "@/components/EditDialog";
+import { IPsecFields } from "@/components/IPsecDialogs";
 import { errorMessage, useSnackbar } from "@/contexts/SnackbarContext";
 import { useOperatorUpdate } from "@/hooks/useOperatorUpdate";
 import { useTouched } from "@/hooks/useTouched";
 import { getStatus } from "@/queries/status";
+import { ipsecForm, ipsecParams, isValidIPsec } from "@/utils/ipsec";
 import {
   CORE_NODE_KINDS,
   type CoreNode,
@@ -60,6 +61,7 @@ import {
   plmnRow,
   plmnRows,
   type PLMNRow,
+  PWS_HELP,
   requiredError,
 } from "@/utils/operators";
 
@@ -83,7 +85,7 @@ function NameField({
       onChange={(e) => onChange(e.target.value)}
       onBlur={touch("name")}
       error={error !== undefined}
-      helperText={error}
+      helperText={error ?? " "}
       required
     />
   );
@@ -134,7 +136,7 @@ export function PLMNFields({
                 onChange={(e) => set(index, { mcc: e.target.value.trim() })}
                 onBlur={touch(`${row.key}.mcc`)}
                 error={mccError !== undefined}
-                helperText={mccError}
+                helperText={mccError ?? " "}
                 placeholder="001"
                 required
                 slotProps={numeric}
@@ -146,20 +148,17 @@ export function PLMNFields({
                 onChange={(e) => set(index, { mnc: e.target.value.trim() })}
                 onBlur={touch(`${row.key}.mnc`)}
                 error={mncError !== undefined}
-                helperText={mncError}
+                helperText={mncError ?? " "}
                 placeholder="01"
                 required
                 slotProps={numeric}
                 sx={{ flex: 1 }}
               />
-              <IconButton
-                aria-label={`Remove PLMN ${index + 1}`}
+              <RemoveRowButton
+                label={`Remove PLMN ${index + 1}`}
                 onClick={() => onChange(rows.filter((_, i) => i !== index))}
                 disabled={!optional && rows.length === 1}
-                sx={{ mt: 1 }}
-              >
-                <DeleteIcon fontSize="small" />
-              </IconButton>
+              />
             </Stack>
           );
         })}
@@ -221,6 +220,8 @@ export function CreateOperatorDialog({
   const { showSnackbar } = useSnackbar();
   const [name, setName] = useState("");
   const [plmns, setPLMNs] = useState<PLMNRow[]>(() => [plmnRow()]);
+  const [useIPsec, setUseIPsec] = useState(false);
+  const [ipsec, setIPsec] = useState(() => ipsecForm());
 
   const mutation = useMutation({
     mutationFn: createOperator,
@@ -238,7 +239,11 @@ export function CreateOperatorDialog({
       submitLabel="Create"
       pendingLabel="Creating…"
       failure="Could not create the operator"
-      valid={isValidName(name) && isValidPLMNs(plmns)}
+      valid={
+        isValidName(name) &&
+        isValidPLMNs(plmns) &&
+        (!useIPsec || isValidIPsec(ipsec))
+      }
       pending={mutation.isPending}
       error={mutation.error}
       onSubmit={() =>
@@ -248,77 +253,23 @@ export function CreateOperatorDialog({
           plmns: plmnParams(plmns),
           mmes: [],
           amfs: [],
+          ipsec: useIPsec ? ipsecParams(ipsec) : undefined,
         })
       }
       onClose={onClose}
     >
       <NameField value={name} onChange={setName} />
       <PLMNFields rows={plmns} onChange={setPLMNs} />
-    </EditDialog>
-  );
-}
-
-export function RenameOperatorDialog({
-  operator,
-  onClose,
-  onRenamed,
-}: {
-  operator: Operator;
-  onClose: () => void;
-  onRenamed: (name: string) => void;
-}) {
-  const [name, setName] = useState(operator.name);
-  const mutation = useOperatorUpdate(
-    operator,
-    "Operator renamed successfully.",
-    (saved) => {
-      onClose();
-      onRenamed(saved.name);
-    },
-  );
-
-  return (
-    <EditDialog
-      title="Rename Operator"
-      submitLabel="Rename"
-      pendingLabel="Renaming…"
-      failure="Could not rename the operator"
-      valid={isValidName(name) && name.trim() !== operator.name}
-      pending={mutation.isPending}
-      error={mutation.error}
-      onSubmit={() => mutation.mutate({ name: name.trim() })}
-      onClose={onClose}
-    >
-      <NameField value={name} onChange={setName} />
-    </EditDialog>
-  );
-}
-
-export function EditPLMNsDialog({
-  operator,
-  onClose,
-}: {
-  operator: Operator;
-  onClose: () => void;
-}) {
-  const [plmns, setPLMNs] = useState(() => plmnRows(operator.plmns));
-  const mutation = useOperatorUpdate(
-    operator,
-    "PLMNs updated successfully.",
-    onClose,
-  );
-
-  return (
-    <EditDialog
-      title="Edit PLMNs"
-      failure="Could not update the PLMNs"
-      valid={isValidPLMNs(plmns)}
-      pending={mutation.isPending}
-      error={mutation.error}
-      onSubmit={() => mutation.mutate({ plmns: plmnParams(plmns) })}
-      onClose={onClose}
-    >
-      <PLMNFields rows={plmns} onChange={setPLMNs} />
+      <FormControlLabel
+        control={
+          <Switch
+            checked={useIPsec}
+            onChange={(e) => setUseIPsec(e.target.checked)}
+          />
+        }
+        label="Use IPsec"
+      />
+      {useIPsec && <IPsecFields form={ipsec} onChange={setIPsec} />}
     </EditDialog>
   );
 }
@@ -362,76 +313,116 @@ const blockedBy = (set: boolean, count: number, kind: string) =>
     ? `Delete this operator's ${kind}s before you remove this identity.`
     : undefined;
 
-export function EditENBIdentityDialog({
-  operator,
-  onClose,
-}: {
-  operator: Operator;
-  onClose: () => void;
-}) {
+interface ENBForm {
+  set: boolean;
+  plmn: string;
+  type: ENBIDType;
+  id: string;
+}
+
+interface GNBForm {
+  set: boolean;
+  plmn: string;
+  id: string;
+  bitLength: string;
+}
+
+const enbForm = (operator: Operator): ENBForm => {
   const enb = operator.global_enb_id;
-  const options = operator.plmns.map(formatPLMN);
+  return {
+    set: enb !== undefined,
+    plmn: enb ? formatPLMN(enb.plmn) : "",
+    type: enb?.enb_id_type ?? "macro",
+    id: enb ? String(enb.enb_id) : "",
+  };
+};
 
-  const [set, setSet] = useState(enb !== undefined);
-  const [plmn, setPLMN] = useState(
-    enb ? formatPLMN(enb.plmn) : (options[0] ?? ""),
+const gnbForm = (operator: Operator): GNBForm => {
+  const gnb = operator.global_gnb_id;
+  return {
+    set: gnb !== undefined,
+    plmn: gnb ? formatPLMN(gnb.plmn) : "",
+    id: gnb ? String(gnb.gnb_id) : "",
+    bitLength: String(gnb?.bit_length ?? MIN_GNB_ID_BIT_LENGTH),
+  };
+};
+
+const isValidENB = (f: ENBForm, options: string[]) =>
+  !f.set ||
+  (options.includes(f.plmn) &&
+    f.id !== "" &&
+    enbIdError(f.type, f.id) === undefined);
+
+const isValidGNB = (f: GNBForm, options: string[]) =>
+  !f.set ||
+  (options.includes(f.plmn) &&
+    f.id !== "" &&
+    gnbIdBitLengthError(f.bitLength) === undefined &&
+    gnbIdError(f.id, f.bitLength) === undefined);
+
+const plmnOptions = (rows: PLMNRow[]) => {
+  const errors = plmnErrors(rows);
+  return rows
+    .filter((r, i) => r.mcc && r.mnc && !errors[i]?.mcc && !errors[i]?.mnc)
+    .map((r) => formatPLMN({ mcc: r.mcc, mnc: r.mnc }));
+};
+
+function IdentityFieldset({
+  legend,
+  children,
+}: {
+  legend: string;
+  children: ReactNode;
+}) {
+  return (
+    <FormControl component="fieldset" sx={fieldsetSx}>
+      <FormLabel component="legend" sx={{ mb: 1 }}>
+        {legend}
+      </FormLabel>
+      <Stack spacing={2}>{children}</Stack>
+    </FormControl>
   );
-  const [type, setType] = useState<ENBIDType>(enb?.enb_id_type ?? "macro");
-  const [id, setId] = useState(enb ? String(enb.enb_id) : "");
+}
 
-  const mutation = useOperatorUpdate(
-    operator,
-    "4G gateway identity saved successfully.",
-    onClose,
-  );
-
+function ENBFields({
+  form,
+  options,
+  blocked,
+  onChange,
+}: {
+  form: ENBForm;
+  options: string[];
+  blocked?: string;
+  onChange: (form: ENBForm) => void;
+}) {
   const { touch, shown } = useTouched();
-  const error = enbIdError(type, id);
-  const idShown = shown("enb.id", requiredError(id, error));
-  const valid = set
-    ? options.includes(plmn) && id !== "" && error === undefined
-    : enb !== undefined;
+  const set = (change: Partial<ENBForm>) => onChange({ ...form, ...change });
+  const idShown = shown(
+    "enb.id",
+    requiredError(form.id, enbIdError(form.type, form.id)),
+  );
 
   return (
-    <EditDialog
-      title="Edit 4G Gateway Identity"
-      submitLabel="Save"
-      pendingLabel="Saving…"
-      failure="Could not save the 4G gateway identity"
-      valid={valid}
-      pending={mutation.isPending}
-      error={mutation.error}
-      onSubmit={() =>
-        mutation.mutate({
-          global_enb_id: set
-            ? {
-                plmn: parsePLMN(plmn),
-                enb_id_type: type,
-                enb_id: Number(id),
-              }
-            : undefined,
-        })
-      }
-      onClose={onClose}
-    >
+    <IdentityFieldset legend="4G Gateway Identity">
       <IdentitySwitch
         label="Set a Global eNB ID"
-        set={set}
-        blocked={blockedBy(set, operator.mmes.length, "MME")}
-        onSet={setSet}
+        set={form.set}
+        blocked={blocked}
+        onSet={(on) => set({ set: on, plmn: form.plmn || options[0] || "" })}
       />
       <PLMNSelect
-        value={plmn}
+        value={form.plmn}
         options={options}
-        onChange={setPLMN}
-        disabled={!set}
+        onChange={(plmn) => set({ plmn })}
+        disabled={!form.set}
       />
       <TextField
         select
         label="eNB ID type"
-        value={type}
-        onChange={(e) => setType(e.target.value as ENBIDType)}
-        disabled={!set}
+        value={form.type}
+        onChange={(e) => set({ type: e.target.value as ENBIDType })}
+        disabled={!form.set}
+        helperText=" "
         required
       >
         {OPERATOR_ENB_ID_TYPES.map((t) => (
@@ -442,122 +433,205 @@ export function EditENBIdentityDialog({
       </TextField>
       <TextField
         label="eNB ID"
-        value={id}
-        onChange={(e) => setId(e.target.value.trim())}
+        value={form.id}
+        onChange={(e) => set({ id: e.target.value.trim() })}
         onBlur={touch("enb.id")}
-        disabled={!set}
-        error={set && idShown !== undefined}
-        helperText={(set && idShown) || `0 to ${maxENBID(type)}`}
+        disabled={!form.set}
+        error={form.set && idShown !== undefined}
+        helperText={(form.set && idShown) || `0 to ${maxENBID(form.type)}`}
         required
         slotProps={numeric}
       />
-    </EditDialog>
+    </IdentityFieldset>
   );
 }
 
-export function EditGNBIdentityDialog({
-  operator,
-  onClose,
+function GNBFields({
+  form,
+  options,
+  blocked,
+  onChange,
 }: {
-  operator: Operator;
-  onClose: () => void;
+  form: GNBForm;
+  options: string[];
+  blocked?: string;
+  onChange: (form: GNBForm) => void;
 }) {
-  const gnb = operator.global_gnb_id;
-  const options = operator.plmns.map(formatPLMN);
-
-  const [set, setSet] = useState(gnb !== undefined);
-  const [plmn, setPLMN] = useState(
-    gnb ? formatPLMN(gnb.plmn) : (options[0] ?? ""),
-  );
-  const [id, setId] = useState(gnb ? String(gnb.gnb_id) : "");
-  const [bitLength, setBitLength] = useState(
-    String(gnb?.bit_length ?? MIN_GNB_ID_BIT_LENGTH),
-  );
-
-  const mutation = useOperatorUpdate(
-    operator,
-    "5G gateway identity saved successfully.",
-    onClose,
-  );
-
   const { touch, shown } = useTouched();
-  const max = maxGNBID(bitLength);
-  const valid = set
-    ? options.includes(plmn) &&
-      id !== "" &&
-      gnbIdBitLengthError(bitLength) === undefined &&
-      gnbIdError(id, bitLength) === undefined
-    : gnb !== undefined;
+  const set = (change: Partial<GNBForm>) => onChange({ ...form, ...change });
+  const max = maxGNBID(form.bitLength);
   const bitLengthShown = shown(
     "gnb.bit_length",
-    requiredError(bitLength, gnbIdBitLengthError(bitLength)),
+    requiredError(form.bitLength, gnbIdBitLengthError(form.bitLength)),
   );
-  const idShown = shown("gnb.id", requiredError(id, gnbIdError(id, bitLength)));
+  const idShown = shown(
+    "gnb.id",
+    requiredError(form.id, gnbIdError(form.id, form.bitLength)),
+  );
+
+  return (
+    <IdentityFieldset legend="5G Gateway Identity">
+      <IdentitySwitch
+        label="Set a Global gNB ID"
+        set={form.set}
+        blocked={blocked}
+        onSet={(on) => set({ set: on, plmn: form.plmn || options[0] || "" })}
+      />
+      <PLMNSelect
+        value={form.plmn}
+        options={options}
+        onChange={(plmn) => set({ plmn })}
+        disabled={!form.set}
+      />
+      <TextField
+        label="gNB ID length"
+        value={form.bitLength}
+        onChange={(e) => set({ bitLength: e.target.value.trim() })}
+        onBlur={touch("gnb.bit_length")}
+        disabled={!form.set}
+        error={form.set && bitLengthShown !== undefined}
+        helperText={
+          (form.set && bitLengthShown) ||
+          `${MIN_GNB_ID_BIT_LENGTH} to ${MAX_GNB_ID_BIT_LENGTH} bits`
+        }
+        required
+        slotProps={numeric}
+      />
+      <TextField
+        label="gNB ID"
+        value={form.id}
+        onChange={(e) => set({ id: e.target.value.trim() })}
+        onBlur={touch("gnb.id")}
+        disabled={!form.set}
+        error={form.set && idShown !== undefined}
+        helperText={
+          (form.set && idShown) || (max === undefined ? " " : `0 to ${max}`)
+        }
+        required
+        slotProps={numeric}
+      />
+    </IdentityFieldset>
+  );
+}
+
+export function EditOverviewDialog({
+  operator,
+  pwsEditable,
+  onClose,
+  onRenamed,
+}: {
+  operator: Operator;
+  pwsEditable: boolean;
+  onClose: () => void;
+  onRenamed: (name: string) => void;
+}) {
+  const [name, setName] = useState(operator.name);
+  const [pws, setPWS] = useState(operator.pws_operator);
+  const [plmns, setPLMNs] = useState(() => plmnRows(operator.plmns));
+  const [enb, setENB] = useState(() => enbForm(operator));
+  const [gnb, setGNB] = useState(() => gnbForm(operator));
+  const options = plmnOptions(plmns);
+  const mutation = useOperatorUpdate(
+    operator,
+    "Operator saved successfully.",
+    (saved) => {
+      onClose();
+      if (saved.name !== operator.name) onRenamed(saved.name);
+    },
+  );
 
   return (
     <EditDialog
-      title="Edit 5G Gateway Identity"
+      title="Edit Operator"
+      wide
       submitLabel="Save"
       pendingLabel="Saving…"
-      failure="Could not save the 5G gateway identity"
-      valid={valid}
+      failure="Could not save the operator"
+      valid={
+        isValidName(name) &&
+        isValidPLMNs(plmns) &&
+        isValidENB(enb, options) &&
+        isValidGNB(gnb, options)
+      }
       pending={mutation.isPending}
       error={mutation.error}
       onSubmit={() =>
         mutation.mutate({
-          global_gnb_id: set
+          name: name.trim(),
+          plmns: plmnParams(plmns),
+          pws_operator: pws,
+          global_enb_id: enb.set
             ? {
-                plmn: parsePLMN(plmn),
-                gnb_id: Number(id),
-                bit_length: Number(bitLength),
+                plmn: parsePLMN(enb.plmn),
+                enb_id_type: enb.type,
+                enb_id: Number(enb.id),
+              }
+            : undefined,
+          global_gnb_id: gnb.set
+            ? {
+                plmn: parsePLMN(gnb.plmn),
+                gnb_id: Number(gnb.id),
+                bit_length: Number(gnb.bitLength),
               }
             : undefined,
         })
       }
       onClose={onClose}
     >
-      <IdentitySwitch
-        label="Set a Global gNB ID"
-        set={set}
-        blocked={blockedBy(set, operator.amfs.length, "AMF")}
-        onSet={setSet}
-      />
-      <PLMNSelect
-        value={plmn}
-        options={options}
-        onChange={setPLMN}
-        disabled={!set}
-      />
-      <TextField
-        label="gNB ID"
-        value={id}
-        onChange={(e) => setId(e.target.value.trim())}
-        onBlur={touch("gnb.id")}
-        disabled={!set}
-        error={set && idShown !== undefined}
-        helperText={
-          (set && idShown) || (max === undefined ? " " : `0 to ${max}`)
-        }
-        required
-        slotProps={numeric}
-      />
-      <TextField
-        label="gNB ID length"
-        value={bitLength}
-        onChange={(e) => setBitLength(e.target.value.trim())}
-        onBlur={touch("gnb.bit_length")}
-        disabled={!set}
-        error={set && bitLengthShown !== undefined}
-        helperText={
-          (set && bitLengthShown) ||
-          `${MIN_GNB_ID_BIT_LENGTH} to ${MAX_GNB_ID_BIT_LENGTH} bits`
-        }
-        required
-        slotProps={numeric}
-      />
+      <Box sx={PAIR_SX}>
+        <NameField value={name} onChange={setName} />
+        <Box sx={{ pt: 1 }}>
+          <Tooltip title={PWS_HELP} arrow describeChild>
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={pws}
+                  onChange={(e) => setPWS(e.target.checked)}
+                  disabled={!pwsEditable}
+                />
+              }
+              label="PWS operator"
+            />
+          </Tooltip>
+        </Box>
+      </Box>
+      <PLMNFields rows={plmns} onChange={setPLMNs} />
+      <Box sx={PAIR_SX}>
+        <ENBFields
+          form={enb}
+          options={options}
+          blocked={blockedBy(
+            operator.global_enb_id !== undefined,
+            operator.mmes.length,
+            "MME",
+          )}
+          onChange={setENB}
+        />
+        <GNBFields
+          form={gnb}
+          options={options}
+          blocked={blockedBy(
+            operator.global_gnb_id !== undefined,
+            operator.amfs.length,
+            "AMF",
+          )}
+          onChange={setGNB}
+        />
+      </Box>
     </EditDialog>
   );
 }
+
+const PAIR_SX = {
+  display: "grid",
+  gridTemplateColumns: {
+    xs: "minmax(0, 1fr)",
+    sm: "repeat(2, minmax(0, 1fr))",
+  },
+  columnGap: 3,
+  rowGap: 2,
+  alignItems: "start",
+} as const;
 
 export const NODE_IDENTITY_MISSING: Record<CoreNodeKind, string> = {
   MME: "Set the 4G gateway identity (Global eNB ID) first.",
@@ -693,14 +767,11 @@ export function CoreNodeDialog({
                   required
                   sx={{ flex: 1 }}
                 />
-                <IconButton
-                  aria-label={`Remove address ${i + 1}`}
+                <RemoveRowButton
+                  label={`Remove address ${i + 1}`}
                   onClick={() => setRows(rows.filter((_, j) => j !== i))}
                   disabled={rows.length === 1}
-                  sx={{ mt: 1 }}
-                >
-                  <DeleteIcon fontSize="small" />
-                </IconButton>
+                />
               </Stack>
             );
           })}
@@ -715,44 +786,6 @@ export function CoreNodeDialog({
           </Box>
         </Stack>
       </FormControl>
-    </EditDialog>
-  );
-}
-
-export function EditPWSOperatorDialog({
-  operator,
-  onClose,
-}: {
-  operator: Operator;
-  onClose: () => void;
-}) {
-  const [checked, setChecked] = useState(operator.pws_operator);
-  const mutation = useOperatorUpdate(
-    operator,
-    "PWS operator updated successfully.",
-    onClose,
-  );
-
-  return (
-    <EditDialog
-      title="Edit PWS Operator"
-      description="Ella MOCN broadcasts public warnings, such as emergency alerts, only from the PWS operator, on every radio in the warning area."
-      failure="Could not update the PWS operator"
-      valid={checked !== operator.pws_operator}
-      pending={mutation.isPending}
-      error={mutation.error}
-      onSubmit={() => mutation.mutate({ pws_operator: checked })}
-      onClose={onClose}
-    >
-      <FormControlLabel
-        control={
-          <Switch
-            checked={checked}
-            onChange={(e) => setChecked(e.target.checked)}
-          />
-        }
-        label="PWS operator"
-      />
     </EditDialog>
   );
 }

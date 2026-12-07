@@ -7,58 +7,62 @@ import (
 	"testing"
 )
 
-func TestOperatorIPsecCertificateInUse(t *testing.T) {
+func TestOperatorCertificate(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
 	d := openTestDB(t)
 
-	if _, err := d.CreateCertificate(ctx, Certificate{
-		Name: "c", Origin: CertificateImported, PrivateKey: []byte{1},
-		Chain: "chain",
-	}); err != nil {
-		t.Fatal(err)
-	}
-
 	o := operatorB()
 	o.IPsec = &IPsec{
-		SeGWAddress: "segw.example", SeGWID: "segw.example", Auth: IPsecCertificate, Certificate: "c",
+		SeGWAddress: "segw.example", SeGWID: "segw.example", Auth: IPsecCertificate,
 		OperatorCA: "ca", InnerIPv4: netip.MustParseAddr("192.0.2.10"),
 		OperatorNetworks: []netip.Prefix{netip.MustParsePrefix("10.0.2.0/24")},
 	}
 	o = createTestOperator(t, d, o)
 
+	if err := d.SaveIPsecCertificate(ctx, o.ID+1, OperatorCertificate{CSRPrivateKey: []byte{1}, CSR: "csr"}); !errors.Is(err,
+		ErrNotFound) {
+		t.Fatalf("SaveIPsecCertificate for no operator = %v", err)
+	}
+
+	pending := OperatorCertificate{CSRPrivateKey: []byte{1}, CSR: "csr"}
+	if err := d.SaveIPsecCertificate(ctx, o.ID, pending); err != nil {
+		t.Fatal(err)
+	}
+
+	installed := OperatorCertificate{Origin: CertificateGenerated, PrivateKey: []byte{1}, Chain: "chain"}
+	if err := d.SaveIPsecCertificate(ctx, o.ID, installed); err != nil {
+		t.Fatal(err)
+	}
+
 	got, err := d.GetOperator(ctx, o.Name)
-	if err != nil || !reflect.DeepEqual(got.IPsec, o.IPsec) {
-		t.Fatalf("GetOperator = %+v, %v", got.IPsec, err)
+	if err != nil || !reflect.DeepEqual(got.IPsec, o.IPsec) || !reflect.DeepEqual(got.Certificate, &installed) {
+		t.Fatalf("GetOperator = %+v %+v, %v", got.IPsec, got.Certificate, err)
 	}
 
-	if c, err := d.GetCertificate(ctx, "c"); err != nil || !reflect.DeepEqual(c.Operators, []string{"Operator B"}) {
-		t.Fatalf("GetCertificate = %q, %v", c.Operators, err)
+	o.IPsec = nil
+	if err := d.UpdateOperator(ctx, o); err != nil {
+		t.Fatal(err)
 	}
 
-	if err := d.DeleteCertificate(ctx, "c"); !errors.Is(err, ErrInUse) {
-		t.Fatalf("DeleteCertificate in use = %v", err)
+	if got, err := d.GetOperator(ctx, o.Name); err != nil || got.Certificate == nil {
+		t.Fatalf("turning IPsec off dropped the certificate: %+v, %v", got.Certificate, err)
 	}
 
-	if err := d.exec(ctx, "test", func(tx querier) error {
-		_, err := tx.ExecContext(ctx, `DELETE FROM certificates`)
-
-		return err
-	}); err == nil || errors.Is(err, ErrInUse) {
-		t.Fatalf("the foreign key let the certificate go: %v", err)
+	if err := d.SaveIPsecCertificate(ctx, o.ID, OperatorCertificate{Origin: CertificateImported, Chain: "chain"}); !errors.Is(err,
+		ErrConstraintCheck) {
+		t.Fatalf("a chain without a key = %v", err)
 	}
 
 	if err := d.DeleteOperator(ctx, o.ID); err != nil {
 		t.Fatal(err)
 	}
 
-	var n int
-	if err := d.reader().QueryRowContext(ctx, `SELECT count(*) FROM operator_ipsec_networks`).Scan(&n); err != nil || n != 0 {
-		t.Fatalf("networks left = %d, %v", n, err)
-	}
-
-	if err := d.DeleteCertificate(ctx, "c"); err != nil {
-		t.Fatalf("DeleteCertificate unused = %v", err)
+	for _, table := range []string{"operator_ipsec_networks", "operator_ipsec_certificates"} {
+		var n int
+		if err := d.reader().QueryRowContext(ctx, `SELECT count(*) FROM `+table).Scan(&n); err != nil || n != 0 {
+			t.Fatalf("%s left = %d, %v", table, n, err)
+		}
 	}
 }

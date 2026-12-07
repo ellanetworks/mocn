@@ -43,7 +43,7 @@ Ella MOCN supports TLS `1.2` and `1.3`.
 
 ### Operators
 
-Ella MOCN can reach operator cores with IPsec tunnels. The tunnels are set up on the host, and Ella MOCN uses them to reach the operator's MMEs and AMFs, and its S-GWs and UPFs with [user-plane aggregation](user_plane_aggregation_with_ebpf.md). See [Connect an Operator over IPsec](../how_to/connect_an_operator_over_ipsec.md).
+Ella MOCN can reach operator cores through IPsec tunnels to the operators' security gateways. Ella MOCN manages the tunnels itself, through strongSwan's charon, and carries the operator's MMEs and AMFs through them, and its S-GWs and UPFs with [user-plane aggregation](user_plane_aggregation_with_ebpf.md). Each operator's tunnel authenticates with its own certificate, signed by that operator's CA, or with a pre-shared key, which TS 33.210 requires implementations to support. Ella MOCN refuses certificates that lack what the TS 33.310 certificate profile makes mandatory: a critical key usage allowing digital signatures, a subjectAltName and a CRL distribution point. See [Connect an Operator over IPsec](../how_to/connect_an_operator_over_ipsec.md).
 
 ### Radios
 

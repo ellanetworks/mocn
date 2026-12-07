@@ -25,13 +25,11 @@ import StateChip from "@/components/StateChip";
 import {
   CoreNodeDialog,
   DeleteDialog,
-  EditENBIdentityDialog,
-  EditGNBIdentityDialog,
-  EditPLMNsDialog,
-  EditPWSOperatorDialog,
+  EditOverviewDialog,
   EditUserPlaneDialog,
-  RenameOperatorDialog,
 } from "@/components/OperatorDialogs";
+import Panel from "@/components/Panel";
+import IPsecSection from "@/components/IPsecSection";
 import OneLine from "@/components/OneLine";
 import PageHeader from "@/components/PageHeader";
 import QueryAlert from "@/components/QueryAlert";
@@ -70,7 +68,6 @@ import {
   operatorPath,
   PWS_HELP,
   USER_PLANE_ADDRESSES_HELP,
-  USER_PLANE_AGGREGATION_HELP,
   USER_PLANE_INTERFACE_HELP,
   USER_PLANE_REASONS,
   USER_PLANE_STATUS_HELP,
@@ -92,11 +89,7 @@ const gridSx = {
 const linkSx = { color: "link", textDecoration: "underline" };
 
 type Editing =
-  | { type: "name" }
-  | { type: "plmns" }
-  | { type: "pws" }
-  | { type: "enb" }
-  | { type: "gnb" }
+  | { type: "overview" }
   | { type: "userPlane" }
   | { type: "add" }
   | { type: "view"; kind: CoreNodeKind; key: string }
@@ -235,7 +228,7 @@ function CoreNodes({
       headerName: "Status",
       description:
         "Up: connected and ready. Connected: link up, setup not done yet. Disconnected: no link. Setup failed: the node refused the connection.",
-      width: 124,
+      width: 150,
       renderCell: ({ row }) =>
         row.status ? (
           <StateChip
@@ -420,8 +413,17 @@ function OperatorSections({
   const auth = useAuth();
   const [editing, setEditing] = useState<Editing | null>(null);
   const close = () => setEditing(null);
-  const edit = (next: Editing) =>
-    editable ? () => setEditing(next) : undefined;
+  const editButton = (next: Editing, section: string) =>
+    editable && (
+      <Button
+        size="small"
+        variant="outlined"
+        aria-label={`Edit ${section}`}
+        onClick={() => setEditing(next)}
+      >
+        Edit
+      </Button>
+    );
 
   const enb = operator.global_enb_id;
   const gnb = operator.global_gnb_id;
@@ -458,103 +460,113 @@ function OperatorSections({
         title="Overview"
         description="How Ella MOCN identifies this operator."
         first
-      />
-      <SettingsTable
-        label="Overview"
-        rows={[
-          {
-            label: "Name",
-            help: "The name of this operator in Ella MOCN.",
-            value: <OneLine title={operator.name} />,
-            onEdit: edit({ type: "name" }),
-          },
-          {
-            label: "PLMNs",
-            help: "The network codes (PLMN IDs, MCC-MNC) of this operator. Phones that pick one of them are sent to this operator's core.",
-            value: (
-              <OneLine title={operator.plmns.map(formatPLMN).join(", ")} />
-            ),
-            onEdit: edit({ type: "plmns" }),
-          },
-          {
-            label: "PWS Operator",
-            help: PWS_HELP,
-            value: operator.pws_operator ? "Yes" : "No",
-            onEdit: auth.can("pws:update") ? edit({ type: "pws" }) : undefined,
-          },
-          {
-            label: ENB_IDENTITY_LABEL,
-            help: ENB_IDENTITY_HELP,
-            value: enb ? <OneLine title={formatGlobalENBID(enb)} /> : notSet,
-            onEdit: edit({ type: "enb" }),
-          },
-          {
-            label: GNB_IDENTITY_LABEL,
-            help: GNB_IDENTITY_HELP,
-            value: gnb ? <OneLine title={formatGlobalGNBID(gnb)} /> : notSet,
-            onEdit: edit({ type: "gnb" }),
-          },
-        ]}
-      />
-
+      >
+        {editButton({ type: "overview" }, "Overview")}
+      </SectionHeader>
+      <Panel>
+        <SettingsTable
+          label="Overview"
+          compact
+          columns={2}
+          rows={[
+            {
+              label: "Name",
+              help: "The name of this operator in Ella MOCN.",
+              value: <OneLine title={operator.name} />,
+            },
+            {
+              label: "PLMNs",
+              help: "The network codes (PLMN IDs, MCC-MNC) of this operator. Phones that pick one of them are sent to this operator's core.",
+              value: (
+                <OneLine title={operator.plmns.map(formatPLMN).join(", ")} />
+              ),
+            },
+            {
+              label: ENB_IDENTITY_LABEL,
+              help: ENB_IDENTITY_HELP,
+              value: enb ? <OneLine title={formatGlobalENBID(enb)} /> : notSet,
+            },
+            {
+              label: GNB_IDENTITY_LABEL,
+              help: GNB_IDENTITY_HELP,
+              value: gnb ? <OneLine title={formatGlobalGNBID(gnb)} /> : notSet,
+            },
+            {
+              label: "PWS Operator",
+              help: PWS_HELP,
+              value: operator.pws_operator ? "Yes" : "No",
+            },
+          ]}
+        />
+      </Panel>
       <SectionHeader
         id="user-plane-title"
         title="User Plane"
         description="How this operator's user traffic reaches its gateways."
-      />
-      <SettingsTable
-        label="User Plane"
-        rows={[
-          {
-            label: "User-Plane Aggregation",
-            help: USER_PLANE_AGGREGATION_HELP,
-            value: (operator.user_plane?.aggregation ?? true) ? "On" : "Off",
-            onEdit: edit({ type: "userPlane" }),
-          },
-          {
-            label: "Status",
-            help: USER_PLANE_STATUS_HELP,
-            value: userPlane ? (
-              <Box
-                component="span"
-                sx={{ display: "inline-flex", alignItems: "center", gap: 1 }}
-              >
+      >
+        {editButton({ type: "userPlane" }, "User Plane")}
+      </SectionHeader>
+      <Panel>
+        <SettingsTable
+          label="User Plane"
+          compact
+          columns={2}
+          rows={[
+            {
+              label: "Status",
+              help: USER_PLANE_STATUS_HELP,
+              wide: true,
+              value: userPlane ? (
                 <StateChip
                   state={userPlane.state}
-                  hint={`Since ${formatDateTime(userPlane.since, { seconds: true })}`}
+                  hint={
+                    <>
+                      {userPlane.reason && (
+                        <Box>
+                          {USER_PLANE_REASONS[userPlane.reason] ??
+                            userPlane.reason}
+                        </Box>
+                      )}
+                      <Box>
+                        Since{" "}
+                        {formatDateTime(userPlane.since, { seconds: true })}
+                      </Box>
+                    </>
+                  }
                 />
-                {userPlane.reason && (
-                  <OneLine
-                    title={
-                      USER_PLANE_REASONS[userPlane.reason] ?? userPlane.reason
-                    }
-                  />
-                )}
-              </Box>
-            ) : (
-              NONE
-            ),
-          },
-          {
-            label: "Interface",
-            help: USER_PLANE_INTERFACE_HELP,
-            value: userPlane?.interface ? (
-              <OneLine title={userPlane.interface} />
-            ) : (
-              NONE
-            ),
-          },
-          {
-            label: "Addresses",
-            help: USER_PLANE_ADDRESSES_HELP,
-            value: userPlane?.addresses.length ? (
-              <OneLine title={userPlane.addresses.join(", ")} />
-            ) : (
-              NONE
-            ),
-          },
-        ]}
-      />
+              ) : (
+                <StateChip
+                  state="off"
+                  hint={
+                    (operator.user_plane?.aggregation ?? true)
+                      ? "Ella MOCN runs without a user plane."
+                      : undefined
+                  }
+                />
+              ),
+            },
+            {
+              label: "Interface",
+              help: USER_PLANE_INTERFACE_HELP,
+              value: userPlane?.interface ? (
+                <OneLine title={userPlane.interface} />
+              ) : (
+                NONE
+              ),
+            },
+            {
+              label: "Addresses",
+              help: USER_PLANE_ADDRESSES_HELP,
+              value: userPlane?.addresses.length ? (
+                <OneLine title={userPlane.addresses.join(", ")} />
+              ) : (
+                NONE
+              ),
+            },
+          ]}
+        />
+      </Panel>
+      <IPsecSection operator={operator} editable={editable} />
 
       <CoreNodes
         mmes={mmes}
@@ -574,27 +586,16 @@ function OperatorSections({
       />
       <RadioConnections rows={operator.ue_connections_by_radio ?? []} />
 
-      {editing?.type === "name" && (
-        <RenameOperatorDialog
+      {editing?.type === "overview" && (
+        <EditOverviewDialog
           operator={operator}
+          pwsEditable={auth.can("pws:update")}
           onClose={close}
           onRenamed={onRenamed}
         />
       )}
-      {editing?.type === "plmns" && (
-        <EditPLMNsDialog operator={operator} onClose={close} />
-      )}
-      {editing?.type === "pws" && (
-        <EditPWSOperatorDialog operator={operator} onClose={close} />
-      )}
       {editing?.type === "userPlane" && (
         <EditUserPlaneDialog operator={operator} onClose={close} />
-      )}
-      {editing?.type === "enb" && (
-        <EditENBIdentityDialog operator={operator} onClose={close} />
-      )}
-      {editing?.type === "gnb" && (
-        <EditGNBIdentityDialog operator={operator} onClose={close} />
       )}
       {editing?.type === "add" && (
         <CoreNodeDialog operator={operator} onClose={close} />

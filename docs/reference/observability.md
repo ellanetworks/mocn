@@ -58,7 +58,7 @@ Ella MOCN exposes Prometheus metrics at [`GET /api/v1/metrics`](api/metrics.md).
 | `ellamocn_ipsec_connection_attempts_total` | Counter | `operator`, `result` (`success`, or an IPsec [`reason`](api/operators.md#ipsec-status)) | IPsec connection attempts to the operator's SeGW, by result. |
 | `ellamocn_ipsec_peer_certificate_expiry_timestamp_seconds` | Gauge | `operator` | Expiry of the certificate the operator's SeGW authenticated with, in seconds since the Unix epoch. Only while the tunnel is `up` with `certificate`. |
 | `ellamocn_ipsec_operator_ca_expiry_timestamp_seconds` | Gauge | `operator` | Earliest expiry in the operator's `ipsec.operator_ca`, in seconds since the Unix epoch. Only with `certificate`. |
-| `ellamocn_ipsec_certificate_expiry_timestamp_seconds` | Gauge | `certificate` | Earliest expiry in the chain of each [certificate](api/certificates.md), in seconds since the Unix epoch. Absent while a CSR is pending. |
+| `ellamocn_ipsec_certificate_expiry_timestamp_seconds` | Gauge | `operator` | Earliest expiry in the chain of each operator's [IPsec certificate](api/operators.md#get-the-ipsec-certificate), in seconds since the Unix epoch. Absent while none is installed. |
 | `ellamocn_ipsec_charon_connected` | Gauge | | 1 while Ella MOCN is connected to charon, 0 otherwise. |
 | `ellamocn_build_info` | Gauge | `version`, `revision`, `branch`, `goversion`, `goos`, `goarch`, `tags` | Build information. Always 1. |
 | `go_*` | Gauge, Counter, Summary | | Go runtime. |

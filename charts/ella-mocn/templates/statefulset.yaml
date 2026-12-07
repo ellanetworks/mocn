@@ -105,9 +105,9 @@ spec:
             capabilities:
               drop: ["ALL"]
               {{- if .Values.userPlane.enabled }}
-              add: ["BPF", "PERFMON", "NET_ADMIN", "NET_RAW"]
+              add: ["BPF", "PERFMON", "NET_ADMIN", "NET_RAW", "DAC_OVERRIDE"]
               {{- else if .Values.ipsec.enabled }}
-              add: ["NET_ADMIN"]
+              add: ["NET_ADMIN", "DAC_OVERRIDE"]
               {{- end }}
           {{- with .Values.resources }}
           resources:

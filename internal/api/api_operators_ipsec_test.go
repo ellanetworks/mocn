@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/x509"
 	"net/http"
+	"net/url"
 	"reflect"
 	"strings"
 	"testing"
@@ -40,16 +41,19 @@ func segwAt(address string, p map[string]any) map[string]any {
 	return p
 }
 
-func importTestCertificate(t *testing.T, a *testAPI, ca testCA, name string) {
+func installTestCertificate(t *testing.T, a *testAPI, ca testCA, operator string) *x509.Certificate {
 	t.Helper()
 
 	key := newECKey(t)
-	chain := pki.EncodeChain([]*x509.Certificate{ca.issue(t, key.Public(), "mocn.neutralhost.example"), ca.cert})
+	leaf := ca.issue(t, key.Public(), "mocn.neutralhost.example")
+	chain := pki.EncodeChain([]*x509.Certificate{leaf, ca.cert})
 
-	if code, _, msg := a.do(t, http.MethodPost, "/api/v1/certificates",
-		jsonBody(t, map[string]any{"name": name, "certificate_chain": chain, "private_key": keyPEM(t, key)})); code != http.StatusCreated {
-		t.Fatalf("import %s = %d %q", name, code, msg)
+	if code, _, msg := a.do(t, http.MethodPut, "/api/v1/operators/"+url.PathEscape(operator)+"/ipsec/certificate",
+		jsonBody(t, map[string]any{"certificate_chain": chain, "private_key": keyPEM(t, key)})); code != http.StatusOK {
+		t.Fatalf("install for %s = %d %q", operator, code, msg)
 	}
+
+	return leaf
 }
 
 func TestOperatorIPsecCertificate(t *testing.T) {
@@ -57,24 +61,26 @@ func TestOperatorIPsecCertificate(t *testing.T) {
 
 	a := newTestAPI(t)
 	ca := newTestCA(t)
-	importTestCertificate(t, a, ca, "neutral-host")
 	operatorCA := pki.EncodeChain([]*x509.Certificate{ca.cert})
 
-	body := ipsecOperator(t, "Operator A", "01", "10.45.0.1", map[string]any{
-		"segw":     map[string]string{"address": " SeGW.Operator-A.example ", "id": "segw.operator-a.example"},
-		"local_id": "MOCN.neutralhost.example", "auth": "certificate", "certificate": "neutral-host",
-		"operator_ca": operatorCA, "inner_addresses": []string{"2001:db8:10::a", "::ffff:192.0.2.10"},
-		"operator_networks": []string{"10.45.0.0/16", "2001:db8:45::/48"},
-	})
+	ipsecA := func(localID string) map[string]any {
+		return map[string]any{
+			"segw":     map[string]string{"address": " SeGW.Operator-A.example ", "id": "segw.operator-a.example"},
+			"local_id": localID, "auth": "certificate", "operator_ca": operatorCA,
+			"inner_addresses":   []string{"2001:db8:10::a", "::ffff:192.0.2.10"},
+			"operator_networks": []string{"10.45.0.0/16", "2001:db8:45::/48"},
+		}
+	}
 
-	code, result, msg := a.do(t, http.MethodPost, "/api/v1/operators", body)
+	code, result, msg := a.do(t, http.MethodPost, "/api/v1/operators",
+		ipsecOperator(t, "Operator A", "01", "10.45.0.1", ipsecA("MOCN.neutralhost.example")))
 	if code != http.StatusCreated {
 		t.Fatalf("create = %d %q", code, msg)
 	}
 
 	want := &api.IPsec{
 		SeGW:    api.SeGW{Address: "segw.operator-a.example", ID: "segw.operator-a.example"},
-		LocalID: "mocn.neutralhost.example", Auth: "certificate", Certificate: "neutral-host", OperatorCA: operatorCA,
+		LocalID: "mocn.neutralhost.example", Auth: "certificate", OperatorCA: operatorCA,
 		InnerAddresses: []string{"192.0.2.10", "2001:db8:10::a"}, OperatorNetworks: []string{"10.45.0.0/16", "2001:db8:45::/48"},
 	}
 
@@ -82,28 +88,24 @@ func TestOperatorIPsecCertificate(t *testing.T) {
 		t.Fatalf("created = %+v, want %+v", got, want)
 	}
 
+	leaf := installTestCertificate(t, a, ca, "Operator A")
+	notAfter := leaf.NotAfter.UTC()
+	want.Certificate = &api.IPsecCertificate{
+		Origin: "imported", Subject: "CN=mocn.neutralhost.example", SANs: []string{"mocn.neutralhost.example"},
+		NotAfter: notAfter, Warnings: []string{},
+	}
+
 	code, result, _ = a.do(t, http.MethodGet, "/api/v1/operators/Operator%20A", "")
 	if got := decode[api.Operator](t, result).IPsec; code != http.StatusOK || !reflect.DeepEqual(got, want) {
 		t.Fatalf("GET = %d %+v", code, got)
 	}
 
-	code, result, _ = a.do(t, http.MethodGet, "/api/v1/certificates/neutral-host", "")
-	if got := decode[api.Certificate](t, result).Operators; code != http.StatusOK || !reflect.DeepEqual(got, []string{"Operator A"}) {
-		t.Fatalf("certificate operators = %d %q", code, got)
-	}
+	with := ipsecA("CN=mocn")
+	with["certificate"] = map[string]any{"subject": "ignored"}
 
-	if code, _, msg := a.do(t, http.MethodDelete, "/api/v1/certificates/neutral-host", ""); code != http.StatusConflict ||
-		msg != "The certificate is used by operators Operator A" {
-		t.Fatalf("delete in use = %d %q", code, msg)
-	}
-
-	other := ipsecOperator(t, "Operator B", "02", "10.46.0.1", map[string]any{
-		"segw": map[string]string{"address": "203.0.113.2", "id": "segw.operator-b.example"}, "local_id": "CN=mocn",
-		"auth": "certificate", "certificate": "neutral-host", "operator_ca": operatorCA,
-		"inner_addresses": []string{"192.0.2.11"}, "operator_networks": []string{"10.46.0.0/16"},
-	})
-	if code, _, msg := a.do(t, http.MethodPost, "/api/v1/operators", other); code != http.StatusBadRequest ||
-		msg != "ipsec.local_id: certificate neutral-host carries no CN=mocn in its subject alternative names or subject" {
+	if code, _, msg := a.do(t, http.MethodPut, "/api/v1/operators/Operator%20A",
+		ipsecOperator(t, "Operator A", "01", "10.45.0.1", with)); code != http.StatusBadRequest ||
+		msg != "ipsec.local_id: the certificate carries no CN=mocn in its subject alternative names or subject" {
 		t.Fatalf("local_id mismatch = %d %q", code, msg)
 	}
 
@@ -122,8 +124,8 @@ func TestOperatorIPsecCertificate(t *testing.T) {
 		t.Fatalf("audit = %q", got)
 	}
 
-	if code, _, msg := a.do(t, http.MethodDelete, "/api/v1/certificates/neutral-host", ""); code != http.StatusOK {
-		t.Fatalf("delete unused = %d %q", code, msg)
+	if code, _, _ := a.do(t, http.MethodGet, "/api/v1/operators/Operator%20A/ipsec/certificate", ""); code != http.StatusOK {
+		t.Fatalf("the certificate did not survive turning IPsec off: %d", code)
 	}
 }
 
@@ -198,11 +200,6 @@ func TestOperatorIPsecValidation(t *testing.T) {
 		return p
 	}
 
-	cert := map[string]any{
-		"auth": "certificate", "psk": nil, "certificate": "neutral-host", "operator_ca": operatorCA,
-		"segw": map[string]string{"address": "203.0.113.1", "id": "segw.example"},
-	}
-
 	for name, tc := range map[string]struct {
 		ipsec map[string]any
 		want  string
@@ -215,13 +212,11 @@ func TestOperatorIPsecValidation(t *testing.T) {
 		"bad dn":            {with(map[string]any{"local_id": "X=1"}), `ipsec.local_id: attribute "X" is not one of CN, O, OU, C, ST, L and DC`},
 		"bad auth":          {with(map[string]any{"auth": "eap"}), "ipsec.auth must be certificate or psk"},
 		"short psk":         {with(map[string]any{"psk": "short"}), "ipsec.psk must be 16 to 256 characters"},
-		"psk with cert":     {with(map[string]any{"certificate": "neutral-host"}), "ipsec.certificate and ipsec.operator_ca are only for auth certificate"},
+		"psk with ca":       {with(map[string]any{"operator_ca": operatorCA}), "ipsec.operator_ca is only for auth certificate"},
 		"cert with psk":     {with(map[string]any{"auth": "certificate"}), "ipsec.psk is only for auth psk"},
 		"cert without id":   {with(map[string]any{"auth": "certificate", "psk": nil}), "ipsec.segw.id is required with auth certificate"},
-		"no certificate":    {with(map[string]any{"auth": "certificate", "psk": nil, "segw": map[string]string{"address": "203.0.113.1", "id": "segw.example"}}), "ipsec.certificate is required with auth certificate"},
-		"no operator ca":    {with(map[string]any{"auth": "certificate", "psk": nil, "certificate": "c", "segw": map[string]string{"address": "203.0.113.1", "id": "segw.example"}}), "ipsec.operator_ca is required with auth certificate"},
-		"bad operator ca":   {with(map[string]any{"auth": "certificate", "psk": nil, "certificate": "c", "operator_ca": "x", "segw": map[string]string{"address": "203.0.113.1", "id": "segw.example"}}), "ipsec.operator_ca: the certificate chain holds text that is not PEM"},
-		"unknown cert":      {with(cert), "Certificate neutral-host not found"},
+		"no operator ca":    {with(map[string]any{"auth": "certificate", "psk": nil, "segw": map[string]string{"address": "203.0.113.1", "id": "segw.example"}}), "ipsec.operator_ca is required with auth certificate"},
+		"bad operator ca":   {with(map[string]any{"auth": "certificate", "psk": nil, "operator_ca": "x", "segw": map[string]string{"address": "203.0.113.1", "id": "segw.example"}}), "ipsec.operator_ca: the certificate chain holds text that is not PEM"},
 		"no inner":          {with(map[string]any{"inner_addresses": []string{}}), "ipsec.inner_addresses must hold one IPv4 address, one IPv6 address, or one of each"},
 		"two ipv4 inner":    {with(map[string]any{"inner_addresses": []string{"192.0.2.10", "192.0.2.11"}}), "ipsec.inner_addresses must hold one IPv4 address, one IPv6 address, or one of each"},
 		"bad inner":         {with(map[string]any{"inner_addresses": []string{"x"}}), `ipsec.inner_addresses: "x" is not an IP address`},
@@ -236,26 +231,6 @@ func TestOperatorIPsecValidation(t *testing.T) {
 			ipsecOperator(t, "A", "01", "10.45.0.1", tc.ipsec)); code != http.StatusBadRequest || msg != tc.want {
 			t.Errorf("%s = %d %q, want %q", name, code, msg, tc.want)
 		}
-	}
-}
-
-func TestOperatorIPsecPendingCertificate(t *testing.T) {
-	t.Parallel()
-
-	a := newTestAPI(t)
-	ca := newTestCA(t)
-
-	if code, _, msg := a.do(t, http.MethodPost, "/api/v1/certificates",
-		`{"name": "pending", "subject": "CN=mocn.example,O=Neutral Host", "sans": ["mocn.example"]}`); code != http.StatusCreated {
-		t.Fatalf("generate = %d %q", code, msg)
-	}
-
-	if code, _, msg := a.do(t, http.MethodPost, "/api/v1/operators", ipsecOperator(t, "A", "01", "10.45.0.1", map[string]any{
-		"segw": map[string]string{"address": "203.0.113.1", "id": "203.0.113.1"}, "auth": "certificate",
-		"certificate": "pending", "operator_ca": pki.EncodeChain([]*x509.Certificate{ca.cert}),
-		"inner_addresses": []string{"192.0.2.10"}, "operator_networks": []string{"10.45.0.0/16"},
-	})); code != http.StatusBadRequest || msg != "Certificate pending has no signed certificate chain yet: upload it first" {
-		t.Fatalf("pending = %d %q", code, msg)
 	}
 }
 
@@ -288,8 +263,8 @@ func TestOperatorIPsecAcrossOperators(t *testing.T) {
 		}
 	}
 
-	if code, _, msg := a.do(t, http.MethodPost, "/api/v1/operators",
-		ipsecOperator(t, "B", "02", "10.46.0.1", pskIPsec("192.0.2.11", "10.46.0.0/16"))); code != http.StatusCreated {
+	if code, _, msg := a.do(t, http.MethodPost, "/api/v1/operators", ipsecOperator(t, "B", "02", "10.46.0.1",
+		segwAt("198.51.100.9", pskIPsec("192.0.2.11", "10.46.0.0/16")))); code != http.StatusCreated {
 		t.Fatalf("create B = %d %q", code, msg)
 	}
 }
@@ -366,5 +341,49 @@ func TestOperatorIPsecStatusAndReset(t *testing.T) {
 
 	if code, _, _ := a.do(t, http.MethodPost, "/api/v1/operators/C/ipsec/reset", ""); code != http.StatusNotFound {
 		t.Fatalf("reset unknown = %d", code)
+	}
+}
+
+func TestOperatorIPsecPSKIdentities(t *testing.T) {
+	t.Parallel()
+
+	a := newTestAPI(t)
+
+	withLocalID := func(p map[string]any, id string) map[string]any {
+		p["local_id"] = id
+		return p
+	}
+
+	if code, _, msg := a.do(t, http.MethodPost, "/api/v1/operators",
+		ipsecOperator(t, "A", "01", "10.45.0.1", pskIPsec("192.0.2.10", "10.45.0.0/16"))); code != http.StatusCreated {
+		t.Fatalf("create A = %d %q", code, msg)
+	}
+
+	const clash = "Another operator already has a pre-shared key for SeGW ID 203.0.113.1, so each needs its own ipsec.local_id"
+
+	for name, p := range map[string]map[string]any{
+		"both default": pskIPsec("192.0.2.11", "10.46.0.0/16"),
+		"one default":  withLocalID(pskIPsec("192.0.2.11", "10.46.0.0/16"), "b.neutralhost.example"),
+	} {
+		if code, _, msg := a.do(t, http.MethodPost, "/api/v1/operators",
+			ipsecOperator(t, "B", "02", "10.46.0.1", p)); code != http.StatusConflict || msg != clash {
+			t.Fatalf("%s: create B = %d %q", name, code, msg)
+		}
+	}
+
+	if code, _, msg := a.do(t, http.MethodPut, "/api/v1/operators/A", ipsecOperator(t, "A", "01", "10.45.0.1",
+		withLocalID(pskIPsec("192.0.2.10", "10.45.0.0/16"), "a.neutralhost.example"))); code != http.StatusOK {
+		t.Fatalf("update A = %d %q", code, msg)
+	}
+
+	if code, _, msg := a.do(t, http.MethodPost, "/api/v1/operators", ipsecOperator(t, "B", "02", "10.46.0.1",
+		withLocalID(pskIPsec("192.0.2.11", "10.46.0.0/16"), "A.neutralhost.example"))); code != http.StatusConflict ||
+		msg != clash {
+		t.Fatalf("same local ID: create B = %d %q", code, msg)
+	}
+
+	if code, _, msg := a.do(t, http.MethodPost, "/api/v1/operators", ipsecOperator(t, "B", "02", "10.46.0.1",
+		withLocalID(pskIPsec("192.0.2.11", "10.46.0.0/16"), "b.neutralhost.example"))); code != http.StatusCreated {
+		t.Fatalf("own local IDs: create B = %d %q", code, msg)
 	}
 }

@@ -102,6 +102,8 @@ type Operator struct {
 	AMFs        []CoreNode
 	UserPlane   UserPlane
 	IPsec       *IPsec
+
+	Certificate *OperatorCertificate
 }
 
 func (d *DB) CreateOperator(ctx context.Context, o Operator) (id int64, err error) {
@@ -445,7 +447,11 @@ func loadOperatorParts(ctx context.Context, q querier, ops []Operator) error {
 		return err
 	}
 
-	return loadIPsec(ctx, q, byID)
+	if err := loadIPsec(ctx, q, byID); err != nil {
+		return err
+	}
+
+	return loadIPsecCertificates(ctx, q, byID)
 }
 
 func loadCoreNodes(ctx context.Context, q querier, byID map[int64]*Operator) error {

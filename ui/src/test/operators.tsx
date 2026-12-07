@@ -220,10 +220,12 @@ export const operatorB = (): Operator => ({
 export const serve = ({
   operators = [operatorA(), operatorB()],
   answer,
+  answerGet,
   userPlane = true,
 }: {
   operators?: Operator[];
   answer?: (req: Request) => Response | undefined;
+  answerGet?: (req: Request) => Response | undefined;
   userPlane?: boolean;
 } = {}) => {
   const requests: Request[] = [];
@@ -235,7 +237,7 @@ export const serve = ({
         path: decodeURIComponent(url.pathname),
         body: init?.body ? JSON.parse(String(init.body)) : undefined,
       };
-      if (req.method === "GET") return fallback(req);
+      if (req.method === "GET") return answerGet?.(req) ?? fallback(req);
       requests.push(req);
       return answer?.(req) ?? fallback(req);
     };
@@ -249,6 +251,8 @@ export const serve = ({
       if (url.pathname.startsWith(prefix)) {
         const name = decodeURIComponent(url.pathname.slice(prefix.length));
         return handle((req) => {
+          if (name.includes("/") && req.method === "GET")
+            return json(404, { error: "Not found" });
           const operator = store.get(name);
           if (!operator) return json(404, { error: "Operator not found" });
           if (req.method === "DELETE") {
@@ -379,10 +383,12 @@ export const toggle = (label: string) =>
     within(screen.getByRole("dialog")).getByRole("switch", { name: label }),
   );
 
-export const choose = (label: string, option: string) => {
-  fireEvent.mouseDown(
-    within(screen.getByRole("dialog")).getByRole("combobox", { name: label }),
-  );
+export const choose = (label: string, option: string, group?: string) => {
+  const dialog = within(screen.getByRole("dialog"));
+  const scope = group
+    ? within(dialog.getByRole("group", { name: group }))
+    : dialog;
+  fireEvent.mouseDown(scope.getByRole("combobox", { name: label }));
   fireEvent.click(screen.getByRole("option", { name: option }));
 };
 

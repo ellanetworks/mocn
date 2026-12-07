@@ -3,29 +3,22 @@ import {
   Box,
   Button,
   Chip,
-  IconButton,
   Link,
   Skeleton,
-  Tooltip,
   useMediaQuery,
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
-import DeleteIcon from "@mui/icons-material/Delete";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
-import ConfirmDialog from "@/components/ConfirmDialog";
 import { CreateOperatorDialog } from "@/components/OperatorDialogs";
 import OneLine from "@/components/OneLine";
 import PageHeader from "@/components/PageHeader";
 import QueryAlert from "@/components/QueryAlert";
 import { useAuth } from "@/contexts/AuthContext";
-import { errorMessage, useSnackbar } from "@/contexts/SnackbarContext";
-import {
-  deleteOperator,
-  listOperators,
-  type Operator,
-} from "@/queries/operators";
+import { listOperators, type Operator } from "@/queries/operators";
+import StateChip from "@/components/StateChip";
+import { IPSEC_REASONS } from "@/utils/ipsec";
 import { GRID_SX } from "@/utils/layout";
 import {
   coreNodesUp,
@@ -61,9 +54,7 @@ function CoreNodesChip({ operator }: { operator: Operator }) {
   );
 }
 
-const columns = (
-  onDelete: ((name: string) => void) | undefined,
-): GridColDef<Operator>[] => [
+const columns: GridColDef<Operator>[] = [
   {
     field: "name",
     headerName: "Name",
@@ -108,10 +99,29 @@ const columns = (
     headerName: "PWS",
     description: PWS_HELP,
     width: 90,
+    renderCell: ({ row }) => (row.pws_operator ? "Yes" : "No"),
+  },
+  {
+    field: "ipsec",
+    headerName: "IPsec",
+    description:
+      "Up: the tunnel to the operator's security gateway carries its traffic. Connecting, Down: not yet, or failed. Off: IPsec is not used.",
+    width: 130,
     renderCell: ({ row }) =>
-      row.pws_operator ? (
-        <Chip label="PWS" color="primary" size="small" />
-      ) : null,
+      row.ipsec?.status ? (
+        <StateChip
+          state={row.ipsec.status.state}
+          hint={
+            row.ipsec.status.reason
+              ? IPSEC_REASONS[row.ipsec.status.reason]
+              : undefined
+          }
+        />
+      ) : row.ipsec ? (
+        NONE
+      ) : (
+        <StateChip state="off" />
+      ),
   },
   {
     field: "core_nodes",
@@ -122,28 +132,6 @@ const columns = (
     minWidth: 120,
     renderCell: ({ row }) => <CoreNodesChip operator={row} />,
   },
-  ...(onDelete
-    ? [
-        {
-          field: "actions",
-          headerName: "Actions",
-          width: 72,
-          align: "right",
-          headerAlign: "right",
-          renderCell: ({ row }) => (
-            <Tooltip title="Delete operator" arrow>
-              <IconButton
-                size="small"
-                aria-label={`Delete ${row.name}`}
-                onClick={() => onDelete(row.name)}
-              >
-                <DeleteIcon fontSize="small" color="primary" />
-              </IconButton>
-            </Tooltip>
-          ),
-        } satisfies GridColDef<Operator>,
-      ]
-    : []),
 ];
 
 const HIDDEN_ON_PHONE = {
@@ -152,49 +140,12 @@ const HIDDEN_ON_PHONE = {
   pws_operator: false,
 };
 
-function DeleteOperatorDialog({
-  name,
-  onClose,
-}: {
-  name: string;
-  onClose: () => void;
-}) {
-  const queryClient = useQueryClient();
-  const { showSnackbar } = useSnackbar();
-  const remove = useMutation({
-    mutationFn: () => deleteOperator(name),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["operators"] });
-      showSnackbar("Operator deleted successfully.", "success");
-      onClose();
-    },
-    onError: (error) => {
-      showSnackbar(
-        `Failed to delete operator: ${errorMessage(error)}`,
-        "error",
-      );
-      onClose();
-    },
-  });
-  return (
-    <ConfirmDialog
-      title="Delete Operator"
-      description={`Delete ${name}? Ella MOCN disconnects from its MMEs and AMFs, and its phones lose service on the shared radios. This cannot be undone.`}
-      confirmLabel="Delete"
-      pending={remove.isPending}
-      onConfirm={() => remove.mutate()}
-      onClose={onClose}
-    />
-  );
-}
-
 export default function Operators() {
   const auth = useAuth();
   const navigate = useNavigate();
   const theme = useTheme();
   const phone = useMediaQuery(theme.breakpoints.down("sm"));
   const [creating, setCreating] = useState(false);
-  const [deleting, setDeleting] = useState<string | null>(null);
   const editable = auth.can("operator:update");
 
   const operators = useQuery({
@@ -228,7 +179,7 @@ export default function Operators() {
         <DataGrid<Operator>
           aria-label="Operators"
           rows={operators.data}
-          columns={columns(editable ? setDeleting : undefined)}
+          columns={columns}
           columnVisibilityModel={phone ? HIDDEN_ON_PHONE : {}}
           getRowId={(row) => row.name}
           disableColumnSorting
@@ -240,12 +191,6 @@ export default function Operators() {
           autoHeight
           localeText={{ noRowsLabel: "No operators." }}
           sx={gridSx}
-        />
-      )}
-      {deleting && (
-        <DeleteOperatorDialog
-          name={deleting}
-          onClose={() => setDeleting(null)}
         />
       )}
       {creating && (

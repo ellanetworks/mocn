@@ -47,6 +47,7 @@ finish() {
 trap finish EXIT
 
 mkdir -p "$artifacts"
+go run ./pkigen .pki file:///pki/ca.crl
 
 docker compose pull --quiet --ignore-buildable --policy missing &
 pull=$!

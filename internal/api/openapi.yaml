@@ -23,7 +23,6 @@ tags:
   - name: Radios
   - name: Radio allowlist
   - name: UE connections
-  - name: Certificates
   - name: Users
   - name: Single sign-on
   - name: Status
@@ -504,6 +503,126 @@ paths:
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
+  /api/v1/operators/{name}/ipsec/certificate:
+    get:
+      tags: [Operators]
+      operationId: getOperatorIPsecCertificate
+      summary: Get the operator's IPsec certificate, with its chain
+      description: The certificate Ella MOCN authenticates with to the operator's SeGW. The private key is never returned. 404 when none is installed.
+      parameters:
+        - $ref: "#/components/parameters/OperatorName"
+      responses:
+        "200":
+          $ref: "#/components/responses/IPsecCertificate"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      tags: [Operators]
+      operationId: installOperatorIPsecCertificate
+      summary: Install the operator's IPsec certificate
+      description: >-
+        Needs the Admin or Network Manager role. With private_key, imports the certificate and its key, replacing the
+        installed one. Without, the certificate must be for the key of the pending CSR, which it replaces, or for the
+        key of the installed certificate, which it renews. A certificate that is expired or not yet valid, that does
+        not match the key, that uses MD2, MD5 or SHA-1 signatures, RSA keys under 2048 bits or an RSA exponent under
+        65537, or elliptic curves under 256 bits, is refused, and so is one that does not carry ipsec.local_id.
+        Departures from the 3GPP SEG certificate profile are accepted and listed in warnings. The tunnel
+        reauthenticates with the new certificate.
+      parameters:
+        - $ref: "#/components/parameters/OperatorName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InstallCertificateParams"
+      responses:
+        "200":
+          $ref: "#/components/responses/IPsecCertificate"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/operators/{name}/ipsec/csr:
+    get:
+      tags: [Operators]
+      operationId: getOperatorIPsecCSR
+      summary: Get the operator's pending CSR
+      description: 404 when no CSR is pending.
+      parameters:
+        - $ref: "#/components/parameters/OperatorName"
+      responses:
+        "200":
+          $ref: "#/components/responses/IPsecCSR"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags: [Operators]
+      operationId: createOperatorIPsecCSR
+      summary: Generate a key and a CSR for the operator's IPsec certificate
+      description: >-
+        Needs the Admin or Network Manager role. Generates an ECDSA P-256 key and a certificate signing request for it,
+        replacing any pending CSR. The installed certificate stays in use until the signed certificate is installed
+        with PUT /api/v1/operators/{name}/ipsec/certificate. The key never leaves Ella MOCN.
+      parameters:
+        - $ref: "#/components/parameters/OperatorName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCSRParams"
+      responses:
+        "201":
+          $ref: "#/components/responses/IPsecCSR"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      tags: [Operators]
+      operationId: deleteOperatorIPsecCSR
+      summary: Delete the operator's pending CSR and its key
+      description: Needs the Admin or Network Manager role. 404 when no CSR is pending.
+      parameters:
+        - $ref: "#/components/parameters/OperatorName"
+      responses:
+        "200":
+          $ref: "#/components/responses/Success"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/v1/radios:
     get:
       tags: [Radios]
@@ -716,135 +835,6 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-
-  /api/v1/certificates:
-    get:
-      tags: [Certificates]
-      operationId: listCertificates
-      summary: List the certificates
-      description: Lists Ella MOCN's own certificates, by name. Chains and CSRs are in GET /api/v1/certificates/{name}.
-      parameters:
-        - $ref: "#/components/parameters/Page"
-        - $ref: "#/components/parameters/PerPage"
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [result]
-                properties:
-                  result:
-                    $ref: "#/components/schemas/ListCertificatesResponse"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "500":
-          $ref: "#/components/responses/InternalError"
-    post:
-      tags: [Certificates]
-      operationId: createCertificate
-      summary: Import a certificate, or generate a key and a CSR
-      description: >-
-        Needs the Admin or Network Manager role. With certificate_chain and private_key, imports a certificate and its
-        key. With subject and sans, generates an ECDSA P-256 key and a certificate signing request (CSR) for it; upload
-        the signed certificate with PUT /api/v1/certificates/{name}/chain. A certificate that is expired or not yet
-        valid, that does not match the key, that uses MD2, MD5 or SHA-1 signatures, RSA keys under 2048 bits or an RSA
-        exponent under 65537, or elliptic curves under 256 bits, is refused. Departures from the 3GPP SEG certificate
-        profile are accepted and listed in warnings.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateCertificateParams"
-      responses:
-        "201":
-          $ref: "#/components/responses/Certificate"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "409":
-          $ref: "#/components/responses/Conflict"
-        "500":
-          $ref: "#/components/responses/InternalError"
-
-  /api/v1/certificates/{name}:
-    get:
-      tags: [Certificates]
-      operationId: getCertificate
-      summary: Get a certificate, with its chain and CSR
-      description: The private key is never returned.
-      parameters:
-        - $ref: "#/components/parameters/CertificateName"
-      responses:
-        "200":
-          $ref: "#/components/responses/Certificate"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "500":
-          $ref: "#/components/responses/InternalError"
-    delete:
-      tags: [Certificates]
-      operationId: deleteCertificate
-      summary: Delete a certificate and its private key
-      description: Needs the Admin or Network Manager role. Refused with 409 while an operator uses the certificate.
-      parameters:
-        - $ref: "#/components/parameters/CertificateName"
-      responses:
-        "200":
-          $ref: "#/components/responses/Success"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/Conflict"
-        "500":
-          $ref: "#/components/responses/InternalError"
-
-  /api/v1/certificates/{name}/chain:
-    put:
-      tags: [Certificates]
-      operationId: updateCertificateChain
-      summary: Upload a certificate chain for the certificate's key
-      description: >-
-        Needs the Admin or Network Manager role. Uploads the signed certificate for a pending CSR, or a renewed
-        certificate for the same key. The chain is checked as on import.
-      parameters:
-        - $ref: "#/components/parameters/CertificateName"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateCertificateChainParams"
-      responses:
-        "200":
-          $ref: "#/components/responses/Certificate"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "500":
-          $ref: "#/components/responses/InternalError"
 
   /api/v1/users:
     get:
@@ -1473,12 +1463,6 @@ components:
       required: true
       schema:
         type: string
-    CertificateName:
-      name: name
-      in: path
-      required: true
-      schema:
-        type: string
     RadioRef:
       name: ref
       in: path
@@ -2101,10 +2085,6 @@ components:
         auth:
           type: string
           enum: [certificate, psk]
-        certificate:
-          type: string
-          description: >-
-            With auth certificate, the name of a certificate whose chain is uploaded.
         operator_ca:
           type: string
           description: >-
@@ -2145,6 +2125,10 @@ components:
             operator_networks or inner_addresses.
           items:
             type: string
+        certificate:
+          $ref: "#/components/schemas/IPsecCertificateSummary"
+        csr:
+          $ref: "#/components/schemas/IPsecCSRSummary"
         status:
           $ref: "#/components/schemas/IPsecStatus"
 
@@ -2170,11 +2154,12 @@ components:
           description: When the tunnel entered its current state.
         reason:
           type: string
-          enum: [no_answer, resolve_failed, auth_failed, certificate_invalid, proposal_rejected, config_invalid, other]
+          enum: [no_answer, resolve_failed, auth_failed, certificate_invalid, certificate_missing, proposal_rejected, config_invalid, other]
           description: >-
             Class of error. no_answer: the SeGW did not answer. resolve_failed: the SeGW address did not resolve.
             auth_failed: the SeGW refused our authentication, or we refused its identity. certificate_invalid: a
-            certificate is not trusted, is revoked, or does not meet the profile. proposal_rejected: no common
+            certificate is not trusted, is revoked, or does not meet the profile. certificate_missing: auth is certificate
+            and no certificate is installed. proposal_rejected: no common
             algorithms or traffic selectors. config_invalid: the IPsec settings cannot be applied on this host. other:
             any other error. Absent when error is absent, and while unavailable.
         error:
@@ -2701,31 +2686,29 @@ components:
         total_count:
           type: integer
 
-    Certificate:
+    IPsecCertificateSummary:
       type: object
-      required: [name, origin, subject, sans, not_after, csr_pending, warnings, operators]
+      readOnly: true
+      required: [origin, subject, sans, not_after, warnings]
+      description: >-
+        The certificate Ella MOCN authenticates with to the SeGW. Missing when none is installed. Present whatever auth
+        is. Ignored in requests.
       properties:
-        name:
-          type: string
         origin:
           type: string
           enum: [imported, generated]
           description: imported with its private key, or generated by Ella MOCN, whose private key never leaves it.
         subject:
           type: string
-          description: The subject of the certificate, or of the CSR while it is pending.
         sans:
           type: array
-          description: The DNS names and IP addresses in the subjectAltName of the certificate, or of the CSR while it is pending.
+          description: The DNS names and IP addresses in the certificate's subjectAltName.
           items:
             type: string
         not_after:
-          type: ["string", "null"]
+          type: string
           format: date-time
-          description: When the certificate expires. Null while the CSR is pending.
-        csr_pending:
-          type: boolean
-          description: A CSR was generated and no certificate has been uploaded for it yet.
+          description: When the certificate expires.
         warnings:
           type: array
           description: >-
@@ -2733,52 +2716,85 @@ components:
             example no CRL distribution point. Operators' security gateways may refuse it.
           items:
             type: string
-        operators:
+
+    IPsecCertificate:
+      type: object
+      required: [origin, subject, sans, not_after, warnings]
+      properties:
+        origin:
+          type: string
+          enum: [imported, generated]
+          description: imported with its private key, or generated by Ella MOCN, whose private key never leaves it.
+        subject:
+          type: string
+        sans:
           type: array
-          description: The names of the operators whose ipsec.certificate is this certificate, sorted.
+          description: The DNS names and IP addresses in the certificate's subjectAltName.
+          items:
+            type: string
+        not_after:
+          type: string
+          format: date-time
+          description: When the certificate expires.
+        warnings:
+          type: array
+          description: >-
+            Where the certificate departs from the 3GPP SEG certificate profile (TS 33.310 clauses 6.1.1 and 6.1.3), for
+            example no CRL distribution point. Operators' security gateways may refuse it.
           items:
             type: string
         chain:
           type: string
-          description: >-
-            The certificate chain in PEM, the certificate first. In GET /api/v1/certificates/{name} and in responses to
-            changes, absent while the CSR is pending.
+          description: The certificate chain in PEM, the certificate first. Absent in ipsec.certificate.
+
+    IPsecCSRSummary:
+      type: object
+      readOnly: true
+      required: [subject, sans]
+      description: The pending CSR. Missing when none is pending. Ignored in requests.
+      properties:
+        subject:
+          type: string
+        sans:
+          type: array
+          description: The DNS names and IP addresses in the CSR's subjectAltName.
+          items:
+            type: string
+
+    IPsecCSR:
+      type: object
+      required: [subject, sans]
+      properties:
+        subject:
+          type: string
+        sans:
+          type: array
+          description: The DNS names and IP addresses in the CSR's subjectAltName.
+          items:
+            type: string
         csr:
           type: string
-          description: >-
-            The CSR in PEM, for generated certificates. In GET /api/v1/certificates/{name} and in responses to changes.
+          description: The CSR in PEM. Absent in ipsec.csr.
 
-    ListCertificatesResponse:
+    InstallCertificateParams:
       type: object
-      required: [items, page, per_page, total_count]
+      required: [certificate_chain]
       properties:
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/Certificate"
-        page:
-          type: integer
-        per_page:
-          type: integer
-        total_count:
-          type: integer
-
-    CreateCertificateParams:
-      type: object
-      required: [name]
-      description: Either certificate_chain and private_key, to import, or subject and sans, to generate.
-      properties:
-        name:
-          type: string
-          maxLength: 64
         certificate_chain:
           type: string
           description: The certificate and its intermediate CAs, in PEM, the certificate first.
         private_key:
           type: string
+          writeOnly: true
           description: >-
             The certificate's private key in PEM, unencrypted: PKCS#8 (PRIVATE KEY), PKCS#1 (RSA PRIVATE KEY) or SEC 1
-            (EC PRIVATE KEY). Never returned.
+            (EC PRIVATE KEY). Missing for a certificate signed for the pending CSR, or renewed for the installed key.
+            Never returned.
+
+    CreateCSRParams:
+      type: object
+      required: [subject, sans]
+      properties:
         subject:
           type: string
           description: The subject of the CSR, for example CN=mocn.neutralhost.example,O=Neutral Host. Attributes CN, O, OU, C, ST and L.
@@ -2789,14 +2805,6 @@ components:
           description: The DNS names and IP addresses of the CSR's subjectAltName.
           items:
             type: string
-
-    UpdateCertificateChainParams:
-      type: object
-      required: [certificate_chain]
-      properties:
-        certificate_chain:
-          type: string
-          description: The certificate and its intermediate CAs, in PEM, the certificate first. Must match the certificate's private key.
 
     RadioSetupFailure:
       type: object
@@ -3139,7 +3147,7 @@ components:
             properties:
               result:
                 $ref: "#/components/schemas/Operator"
-    Certificate:
+    IPsecCertificate:
       description: OK
       content:
         application/json:
@@ -3148,7 +3156,17 @@ components:
             required: [result]
             properties:
               result:
-                $ref: "#/components/schemas/Certificate"
+                $ref: "#/components/schemas/IPsecCertificate"
+    IPsecCSR:
+      description: OK
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [result]
+            properties:
+              result:
+                $ref: "#/components/schemas/IPsecCSR"
     AllowedRadio:
       description: OK
       content:

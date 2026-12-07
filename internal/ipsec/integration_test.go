@@ -86,7 +86,7 @@ type integration struct {
 	m        *Manager
 	mu       sync.Mutex
 	op       db.Operator
-	cert     db.Certificate
+	cert     db.OperatorCertificate
 	serial   int64
 	logLines *lockedBuffer
 }
@@ -357,9 +357,12 @@ func (e *integration) pki() {
 	}
 
 	leaf := e.issueElla()
-	e.cert = db.Certificate{Name: "neutral-host", PrivateKey: pkcs8, Chain: pki.EncodeChain([]*x509.Certificate{leaf, e.ca.cert})}
+	e.cert = db.OperatorCertificate{
+		Origin: db.CertificateImported, PrivateKey: pkcs8,
+		Chain: pki.EncodeChain([]*x509.Certificate{leaf, e.ca.cert}),
+	}
 	e.op = db.Operator{ID: 1, Name: "Operator A", IPsec: &db.IPsec{
-		SeGWAddress: segwAddr, SeGWID: segwName, Auth: db.IPsecCertificate, Certificate: "neutral-host",
+		SeGWAddress: segwAddr, SeGWID: segwName, Auth: db.IPsecCertificate,
 		OperatorCA: pki.EncodeChain([]*x509.Certificate{e.ca.cert}),
 		InnerIPv4:  netip.MustParseAddr(innerIPv4), InnerIPv6: netip.MustParseAddr(innerIPv6),
 		OperatorNetworks: []netip.Prefix{netip.MustParsePrefix("10.45.0.0/16"), netip.MustParsePrefix("2001:db8:45::/48")},
@@ -602,17 +605,10 @@ func (e *integration) startManager() {
 				op.IPsec = &p
 			}
 
+			c := e.cert
+			op.Certificate = &c
+
 			return []db.Operator{op}, nil
-		},
-		Certificate: func(_ context.Context, name string) (db.Certificate, error) {
-			e.mu.Lock()
-			defer e.mu.Unlock()
-
-			if name != e.cert.Name {
-				return db.Certificate{}, db.ErrNotFound
-			}
-
-			return e.cert, nil
 		},
 		Logger:  slog.New(slog.NewTextHandler(testWriter{t: t, lines: e.logLines}, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		resolve: resolver(map[string][]string{segwName: {deadAddr, segwAddr}}),

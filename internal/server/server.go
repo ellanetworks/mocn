@@ -135,7 +135,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	})
 
 	tunnels := ipsec.New(ipsec.Config{
-		Socket: ipsec.DefaultSocket(), Operators: database.ListOperators, Certificate: database.GetCertificate, Logger: cfg.Logger,
+		Socket: ipsec.DefaultSocket(), Operators: database.ListOperators, Logger: cfg.Logger,
 	})
 
 	gatewayCtx, stopGateways := context.WithCancel(ctx)
@@ -305,14 +305,16 @@ func newRegistry(database *db.DB, requests *api.RequestMetrics, gateways []prome
 	registry.MustRegister(requests.Collectors()...)
 	registry.MustRegister(gateways...)
 	registry.MustRegister(pki.ExpiryCollector{Chains: func(ctx context.Context) (map[string]string, error) {
-		list, err := database.ListCertificates(ctx)
+		ops, err := database.ListOperators(ctx)
 		if err != nil {
 			return nil, err
 		}
 
-		chains := make(map[string]string, len(list))
-		for _, c := range list {
-			chains[c.Name] = c.Chain
+		chains := make(map[string]string, len(ops))
+		for _, o := range ops {
+			if o.Certificate != nil {
+				chains[o.Name] = o.Certificate.Chain
+			}
 		}
 
 		return chains, nil
@@ -413,8 +415,8 @@ func (r reconciling) DeleteAllowedRadio(ctx context.Context, ref string) error {
 	return err
 }
 
-func (r reconciling) UpdateCertificateChain(ctx context.Context, name, chain string) error {
-	err := r.DB.UpdateCertificateChain(ctx, name, chain)
+func (r reconciling) SaveIPsecCertificate(ctx context.Context, operatorID int64, c db.OperatorCertificate) error {
+	err := r.DB.SaveIPsecCertificate(ctx, operatorID, c)
 	if err == nil {
 		r.reconcile(ctx)
 	}

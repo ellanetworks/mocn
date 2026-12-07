@@ -36,8 +36,9 @@ const (
 var (
 	ErrInvalid = errors.New("invalid")
 
-	oidKeyUsage = asn1.ObjectIdentifier{2, 5, 29, 15}
-	rsaCutoff   = time.Date(2031, time.January, 1, 0, 0, 0, 0, time.UTC)
+	oidKeyUsage       = asn1.ObjectIdentifier{2, 5, 29, 15}
+	oidSubjectAltName = asn1.ObjectIdentifier{2, 5, 29, 17}
+	rsaCutoff         = time.Date(2031, time.January, 1, 0, 0, 0, 0, time.UTC)
 )
 
 type Info struct {
@@ -157,6 +158,7 @@ func PublicKey(pkcs8 []byte) (crypto.PublicKey, error) {
 }
 
 // TS 33.310 clause 6.1.1
+// TS 33.310 clause 6.1.3
 func Check(chain []*x509.Certificate, key crypto.PublicKey, now time.Time) error {
 	leaf := chain[0]
 
@@ -196,6 +198,23 @@ func Check(chain []*x509.Certificate, key crypto.PublicKey, now time.Time) error
 				return invalid("%s is signed by a weaker key than its own", what)
 			}
 		}
+	}
+
+	return checkProfile(leaf)
+}
+
+// TS 33.310 clause 6.1.3
+func checkProfile(leaf *x509.Certificate) error {
+	if !criticalKeyUsage(leaf) || leaf.KeyUsage&(x509.KeyUsageDigitalSignature|x509.KeyUsageContentCommitment) == 0 {
+		return invalid("the certificate's key usage must be critical and allow digitalSignature or nonRepudiation")
+	}
+
+	if !hasExtension(leaf, oidSubjectAltName) {
+		return invalid("the certificate has no subjectAltName")
+	}
+
+	if len(leaf.CRLDistributionPoints) == 0 {
+		return invalid("the certificate has no CRL distribution point")
 	}
 
 	return nil
@@ -300,14 +319,6 @@ func Warnings(leaf *x509.Certificate) []string {
 		warnings = append(warnings, "The certificate has no DNS name or IP address in its subjectAltName.")
 	}
 
-	if len(leaf.CRLDistributionPoints) == 0 {
-		warnings = append(warnings, "The certificate has no CRL distribution point.")
-	}
-
-	if !criticalKeyUsage(leaf) || leaf.KeyUsage&(x509.KeyUsageDigitalSignature|x509.KeyUsageContentCommitment) == 0 {
-		warnings = append(warnings, "The certificate's key usage is not critical, or allows neither digitalSignature nor nonRepudiation.")
-	}
-
 	if !ikeUsable(leaf) {
 		warnings = append(warnings, "The certificate's extended key usage allows neither ipsecIKE nor any purpose.")
 	}
@@ -330,6 +341,10 @@ func ikeUsable(c *x509.Certificate) bool {
 
 	return slices.Contains(c.ExtKeyUsage, x509.ExtKeyUsageAny) ||
 		slices.ContainsFunc(c.UnknownExtKeyUsage, oidIPsecIKE.Equal)
+}
+
+func hasExtension(c *x509.Certificate, id asn1.ObjectIdentifier) bool {
+	return slices.ContainsFunc(c.Extensions, func(ext pkix.Extension) bool { return ext.Id.Equal(id) })
 }
 
 func criticalKeyUsage(c *x509.Certificate) bool {

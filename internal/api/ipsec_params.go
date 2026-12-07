@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -22,19 +21,23 @@ const (
 	maxIPsecInnerAddrs   = 2
 )
 
-var errPSKRequired = errors.New("ipsec.psk is required with auth psk")
+var (
+	errPSKRequired = errors.New("ipsec.psk is required with auth psk")
+	errLocalID     = errors.New("ipsec.local_id")
+)
 
 type IPsec struct {
-	SeGW             SeGW         `json:"segw"`
-	LocalID          string       `json:"local_id,omitempty"`
-	Auth             string       `json:"auth"`
-	Certificate      string       `json:"certificate,omitempty"`
-	OperatorCA       string       `json:"operator_ca,omitempty"`
-	PSK              string       `json:"psk,omitempty"`
-	PSKSet           bool         `json:"psk_set"`
-	InnerAddresses   []string     `json:"inner_addresses"`
-	OperatorNetworks []string     `json:"operator_networks"`
-	Status           *IPsecStatus `json:"status,omitempty"`
+	SeGW             SeGW              `json:"segw"`
+	LocalID          string            `json:"local_id,omitempty"`
+	Auth             string            `json:"auth"`
+	OperatorCA       string            `json:"operator_ca,omitempty"`
+	PSK              string            `json:"psk,omitempty"`
+	PSKSet           bool              `json:"psk_set"`
+	InnerAddresses   []string          `json:"inner_addresses"`
+	OperatorNetworks []string          `json:"operator_networks"`
+	Certificate      *IPsecCertificate `json:"certificate,omitempty"`
+	CSR              *IPsecCSR         `json:"csr,omitempty"`
+	Status           *IPsecStatus      `json:"status,omitempty"`
 }
 
 type IPsecStatus struct {
@@ -124,8 +127,6 @@ func ipsecAuthOf(p IPsec, out *db.IPsec) error {
 			return errors.New("ipsec.psk is only for auth psk")
 		case out.SeGWID == "":
 			return errors.New("ipsec.segw.id is required with auth certificate")
-		case strings.TrimSpace(p.Certificate) == "":
-			return errors.New("ipsec.certificate is required with auth certificate")
 		case strings.TrimSpace(p.OperatorCA) == "":
 			return errors.New("ipsec.operator_ca is required with auth certificate")
 		}
@@ -139,11 +140,11 @@ func ipsecAuthOf(p IPsec, out *db.IPsec) error {
 			return fmt.Errorf("ipsec.operator_ca: %s", strings.TrimPrefix(err.Error(), pki.ErrInvalid.Error()+": "))
 		}
 
-		out.Certificate, out.OperatorCA = strings.TrimSpace(p.Certificate), pki.EncodeChain(ca)
+		out.OperatorCA = pki.EncodeChain(ca)
 	case db.IPsecPSK:
 		switch n := utf8.RuneCountInString(p.PSK); {
-		case p.Certificate != "" || p.OperatorCA != "":
-			return errors.New("ipsec.certificate and ipsec.operator_ca are only for auth certificate")
+		case p.OperatorCA != "":
+			return errors.New("ipsec.operator_ca is only for auth certificate")
 		case n > 0 && n < minPSKLength, n > maxPSKLength:
 			return fmt.Errorf("ipsec.psk must be %d to %d characters", minPSKLength, maxPSKLength)
 		}
@@ -287,14 +288,14 @@ func inAny(a netip.Addr, networks []netip.Prefix) bool {
 	return false
 }
 
-func ipsecResponse(p *db.IPsec) *IPsec {
+func ipsecResponse(p *db.IPsec, c *db.OperatorCertificate) *IPsec {
 	if p == nil {
 		return nil
 	}
 
 	resp := &IPsec{
 		SeGW:    SeGW{Address: p.SeGWAddress, ID: p.SeGWID},
-		LocalID: p.LocalID, Auth: string(p.Auth), Certificate: p.Certificate, OperatorCA: p.OperatorCA,
+		LocalID: p.LocalID, Auth: string(p.Auth), OperatorCA: p.OperatorCA,
 		PSKSet: p.PSK != "", InnerAddresses: []string{}, OperatorNetworks: make([]string, 0, len(p.OperatorNetworks)),
 	}
 
@@ -306,6 +307,18 @@ func ipsecResponse(p *db.IPsec) *IPsec {
 
 	for _, n := range p.OperatorNetworks {
 		resp.OperatorNetworks = append(resp.OperatorNetworks, n.String())
+	}
+
+	if c != nil && c.Chain != "" {
+		if info, err := ipsecCertificateResponse(*c, false); err == nil {
+			resp.Certificate = &info
+		}
+	}
+
+	if c != nil && c.CSR != "" {
+		if info, err := ipsecCSRResponse(c.CSR, false); err == nil {
+			resp.CSR = &info
+		}
 	}
 
 	return resp
@@ -325,14 +338,9 @@ func keepPSK(o, old *db.Operator) error {
 	return nil
 }
 
-func checkLocalID(ctx context.Context, cfg Config, p *db.IPsec) error {
-	if p == nil || p.Auth != db.IPsecCertificate || p.LocalID == "" {
+func checkLocalID(p *db.IPsec, c *db.OperatorCertificate) error {
+	if p == nil || p.Auth != db.IPsecCertificate || p.LocalID == "" || c == nil || c.Chain == "" {
 		return nil
-	}
-
-	c, err := cfg.Certificates.GetCertificate(ctx, p.Certificate)
-	if err != nil || c.Chain == "" {
-		return nil //nolint:nilerr
 	}
 
 	chain, err := pki.ParseChain(c.Chain)
@@ -340,6 +348,6 @@ func checkLocalID(ctx context.Context, cfg Config, p *db.IPsec) error {
 		return nil //nolint:nilerr
 	}
 
-	return fmt.Errorf("ipsec.local_id: certificate %s carries no %s in its subject alternative names or subject",
-		p.Certificate, p.LocalID)
+	return fmt.Errorf("%w: the certificate carries no %s in its subject alternative names or subject", errLocalID,
+		p.LocalID)
 }

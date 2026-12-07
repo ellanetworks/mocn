@@ -42,11 +42,12 @@ This path returns the operators, sorted by name, with the state of their MMEs an
 | `ipsec.segw.id`             | string  | The SeGW's IKE identity. Absent when it defaults to `ipsec.segw.address`. |
 | `ipsec.local_id`            | string  | Ella MOCN's IKE identity. Absent when it is the default. |
 | `ipsec.auth`                | string  | `certificate` or `psk`. |
-| `ipsec.certificate`         | string  | Name of the [certificate](certificates.md) Ella MOCN authenticates with. Only with `certificate`. |
 | `ipsec.operator_ca`         | string  | PEM certificates Ella MOCN trusts for the SeGW. Only with `certificate`. |
 | `ipsec.psk_set`             | boolean | `true` when a pre-shared key is stored. The pre-shared key is never returned. |
 | `ipsec.inner_addresses`     | array   | Ella MOCN's addresses inside the tunnel, IPv4 first. |
 | `ipsec.operator_networks`   | array   | The operator's networks reached through the tunnel. |
+| `ipsec.certificate`         | object  | The certificate Ella MOCN authenticates with to the SeGW: `origin`, `subject`, `sans`, `not_after` and `warnings`, as in [Get the IPsec Certificate](#get-the-ipsec-certificate). Absent when none is installed. |
+| `ipsec.csr`                 | object  | The pending CSR: `subject` and `sans`. Absent when none is pending. |
 | `ipsec.status`              | object  | State of the tunnel. See [IPsec Status](#ipsec-status). Absent until Ella MOCN first handles the tunnel. |
 | `ue_connections`            | int     | UE-associated logical S1-connections and NG-connections across the operator's MMEs and AMFs. |
 
@@ -183,7 +184,7 @@ The state of the operator's IPsec tunnel, learned from charon and not stored.
 | `state`                        | string | `up`: the IKE SA and one Child SA per operator network are established. `connecting`: Ella MOCN is connecting to the SeGW. `down`: the last attempt failed; Ella MOCN tries again with backoff, up to every 2 minutes. `unavailable`: charon is not reachable. |
 | `segw_address`                 | string | The SeGW address of the tunnel or of the last attempt. Absent before the first attempt. |
 | `since`                        | string | When the tunnel entered its current state. |
-| `reason`                       | string | Class of `error`. `no_answer`: the SeGW did not answer. `resolve_failed`: `segw.address` did not resolve. `auth_failed`: authentication failed, on either side. `certificate_invalid`: a certificate is not trusted, is revoked, has no CRL distribution point, or does not meet the profile. `proposal_rejected`: no common algorithms or traffic selectors. `config_invalid`: the settings cannot be applied on the host. `other`: any other error. Absent when `error` is absent and while `unavailable`. |
+| `reason`                       | string | Class of `error`. `no_answer`: the SeGW did not answer. `resolve_failed`: `segw.address` did not resolve. `auth_failed`: authentication failed, on either side. `certificate_invalid`: a certificate is not trusted, is revoked, has no CRL distribution point, or does not meet the profile. `certificate_missing`: `auth` is `certificate` and no certificate is installed. `proposal_rejected`: no common algorithms or traffic selectors. `config_invalid`: the settings cannot be applied on the host. `other`: any other error. Absent when `error` is absent and while `unavailable`. |
 | `error`                        | string | The last failure, as charon reports it, kept while `connecting` and `down`. `charon is not reachable` while `unavailable`. Absent while `up`. |
 | `peer_certificate.subject`     | string | Subject of the certificate the SeGW authenticated with. Only with `certificate` while `up`. |
 | `peer_certificate.not_after`   | string | Its expiry. |
@@ -337,15 +338,14 @@ This path returns the operator as [Get an Operator](#get-an-operator) returns it
 | `ipsec.segw`                  | object  | Yes      | The operator's SeGW. |
 | `ipsec.segw.address`          | string  | Yes      | IP address, or FQDN resolved again at each connection attempt; each resolved address is tried in turn. An IP address is in none of the `ipsec.operator_networks` of any operator. |
 | `ipsec.segw.id`               | string  | With `certificate` | The SeGW's IKE identity: an FQDN, an IP address, or a DN with `CN`, `O`, `OU`, `C`, `ST`, `L` and `DC`, up to 255 characters. The SeGW's certificate must carry it. Default with `psk`: `ipsec.segw.address`. |
-| `ipsec.local_id`              | string  | No       | Ella MOCN's IKE identity, in the same forms as `ipsec.segw.id`. Default with `certificate`: the first DNS name or IP address in the certificate's subjectAltName, or its subject when it has none. Default with `psk`: Ella MOCN's outer address. With `certificate`, the certificate must carry it. |
+| `ipsec.local_id`              | string  | No       | Ella MOCN's IKE identity, in the same forms as `ipsec.segw.id`. Default with `certificate`: the first DNS name or IP address in the installed certificate's subjectAltName, or its subject when it has none. Default with `psk`: Ella MOCN's outer address. With `certificate`, the installed certificate, if any, must carry it. With `psk`, operators that share an `ipsec.segw.id` each set a different one. |
 | `ipsec.auth`                  | string  | Yes      | `certificate` or `psk`. |
-| `ipsec.certificate`           | string  | With `certificate` | Name of a [certificate](certificates.md) whose chain is uploaded. |
 | `ipsec.operator_ca`           | string  | With `certificate` | PEM: the CA certificates that sign the SeGW's certificate, or the SeGW's self-signed certificate. Each is valid, version 3, signed with SHA-256 or stronger, with an RSA key of at least 2048 bits or an EC key of at least 256 bits. A CA certificate has basicConstraints CA and keyCertSign. |
 | `ipsec.psk`                   | string  | With `psk`, unless a key is stored | 16 to 256 characters. Absent or empty keeps the stored key. |
 | `ipsec.inner_addresses`       | array   | Yes      | One IPv4 address, one IPv6 address, or one of each, as agreed with the operator. Unicast, not unspecified, link-local or the IPv4 broadcast address. Used by no other operator, and in no other operator's `ipsec.operator_networks`. |
 | `ipsec.operator_networks`     | array   | Yes      | 1 to 16 networks, as CIDR prefixes without host bits set or as addresses for a single host, not `0.0.0.0/0` or `::/0`, each with an inner address of its IP version. They do not overlap each other, nor another operator's `ipsec.operator_networks`, `ipsec.inner_addresses` or IP `ipsec.segw.address`. Every address in `mmes` and `amfs` is in one of them. |
 
-The read-only fields of the responses, `mmes[].status`, `amfs[].status`, `user_plane.status`, `ipsec.status`, `ipsec.psk_set`, `ue_connections` and `ue_connections_by_radio`, are ignored. Other unknown fields get `400`.
+The read-only fields of the responses, `mmes[].status`, `amfs[].status`, `user_plane.status`, `ipsec.status`, `ipsec.psk_set`, `ipsec.certificate`, `ipsec.csr`, `ue_connections` and `ue_connections_by_radio`, are ignored. Other unknown fields get `400`.
 
 ### Sample Request
 
@@ -502,6 +502,122 @@ Closes the operator's IPsec tunnel and connects again, resolving `ipsec.segw.add
 {
     "result": {
         "message": "IPsec tunnel reset"
+    }
+}
+```
+
+## Get the IPsec Certificate
+
+Returns the certificate Ella MOCN authenticates with to the operator's SeGW. It gets `404` with `No certificate` when none is installed. The private key is never returned.
+
+| Method | Path                                         |
+| ------ | -------------------------------------------- |
+| GET    | `/api/v1/operators/{name}/ipsec/certificate` |
+
+### Response Fields
+
+| Field       | Type   | Description |
+| ----------- | ------ | ----------- |
+| `origin`    | string | `imported`, with its private key, or `generated` by Ella MOCN from a CSR. |
+| `subject`   | string | Subject of the certificate. |
+| `sans`      | array  | DNS names and IP addresses in the certificate's subjectAltName. |
+| `not_after` | string | Expiry time. |
+| `warnings`  | array  | Where the certificate departs from the recommendations of the SEG certificate profile of TS 33.310 clauses 6.1.1 and 6.1.3: no DNS name or IP address in the subjectAltName, an extended key usage without `ipsecIKE`, or a short RSA key. Empty when none. |
+| `chain`     | string | Certificate chain in PEM, the certificate first. |
+
+### Sample Response
+
+```json
+{
+    "result": {
+        "origin": "generated",
+        "subject": "CN=mocn.neutralhost.example,O=Neutral Host",
+        "sans": ["mocn.neutralhost.example"],
+        "not_after": "2027-12-01T00:00:00Z",
+        "warnings": [],
+        "chain": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\n"
+    }
+}
+```
+
+## Install the IPsec Certificate
+
+Installs the certificate Ella MOCN authenticates with to the operator's SeGW, and returns it as [Get the IPsec Certificate](#get-the-ipsec-certificate) does. An operator whose tunnel is `up` reauthenticates with the new certificate.
+
+| Method | Path                                         |
+| ------ | -------------------------------------------- |
+| PUT    | `/api/v1/operators/{name}/ipsec/certificate` |
+
+### Request Body
+
+| Field               | Type   | Required | Description |
+| ------------------- | ------ | -------- | ----------- |
+| `certificate_chain` | string | Yes      | PEM, 1 to 8 certificates, the certificate first and each signed by the next. |
+| `private_key`       | string | No       | Unencrypted PEM key: PKCS#8, PKCS#1 or SEC 1. RSA of at least 2048 bits with a public exponent of at least 65537, ECDSA of at least 256 bits, or Ed25519. Never returned. |
+
+| `private_key` | Certificate's key                   | Result |
+| ------------- | ----------------------------------- | ------ |
+| Present       | `private_key`                       | Replaces the installed certificate. `origin` is `imported`. |
+| Absent        | The pending CSR's key               | Replaces the installed certificate and removes the CSR. `origin` is `generated`. |
+| Absent        | The installed certificate's key     | Replaces the installed certificate's chain. `origin` is unchanged. |
+| Absent        | Another key                         | `400`: `The certificate does not match the pending CSR or the installed certificate`. |
+
+It gets `400` when the certificate does not match the key, when a certificate is signed with SHA-1, MD5 or MD2, when a key is weaker than `private_key` allows, when a certificate is expired or not yet valid, when the chain is not in order, when the certificate's key usage is not critical or allows neither `digitalSignature` nor `nonRepudiation`, when it has no subjectAltName or no CRL distribution point, or when the certificate does not carry `ipsec.local_id`.
+
+## Generate an IPsec CSR
+
+Generates an ECDSA P-256 key and a CSR that requests a critical digitalSignature key usage, and replaces any pending CSR. The installed certificate stays in use until a certificate for the CSR is installed. Returns `201`.
+
+| Method | Path                                 |
+| ------ | ------------------------------------ |
+| POST   | `/api/v1/operators/{name}/ipsec/csr` |
+
+### Request Body
+
+| Field     | Type   | Required | Description |
+| --------- | ------ | -------- | ----------- |
+| `subject` | string | Yes      | RFC 4514 DN with `CN`, `O`, `OU`, `C`, `ST`, `L` and `DC`, such as `CN=mocn.neutralhost.example,O=Neutral Host`. It has `CN`, and `O` or `DC`. `C` is 2 upper-case letters. `DC` is a DNS label. |
+| `sans`    | array  | Yes      | 1 to 16 DNS names or IP addresses. |
+
+### Response Fields
+
+| Field     | Type   | Description |
+| --------- | ------ | ----------- |
+| `subject` | string | Subject of the CSR. |
+| `sans`    | array  | DNS names and IP addresses in the CSR's subjectAltName. |
+| `csr`     | string | CSR in PEM. |
+
+### Sample Request
+
+```json
+{
+    "subject": "CN=mocn.neutralhost.example,O=Neutral Host",
+    "sans": ["mocn.neutralhost.example"]
+}
+```
+
+## Get the IPsec CSR
+
+Returns the pending CSR, with the fields of [Generate an IPsec CSR](#generate-an-ipsec-csr). It gets `404` with `No pending CSR` when none is pending.
+
+| Method | Path                                 |
+| ------ | ------------------------------------ |
+| GET    | `/api/v1/operators/{name}/ipsec/csr` |
+
+## Delete the IPsec CSR
+
+Deletes the pending CSR and its key. It gets `404` when none is pending.
+
+| Method | Path                                 |
+| ------ | ------------------------------------ |
+| DELETE | `/api/v1/operators/{name}/ipsec/csr` |
+
+### Sample Response
+
+```json
+{
+    "result": {
+        "message": "CSR deleted"
     }
 }
 ```

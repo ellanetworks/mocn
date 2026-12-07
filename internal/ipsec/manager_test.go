@@ -33,7 +33,6 @@ type harness struct {
 	links *fakeLinks
 	clock *clock
 	ops   []db.Operator
-	certs map[string]db.Certificate
 	main  client
 	logs  lockedBuffer
 }
@@ -60,19 +59,11 @@ func (l *lockedBuffer) String() string {
 func newHarness(t *testing.T, ops ...db.Operator) *harness {
 	t.Helper()
 
-	h := &harness{f: newFakeCharon(), links: &fakeLinks{}, clock: &clock{now: start}, ops: ops, certs: map[string]db.Certificate{}}
+	h := &harness{f: newFakeCharon(), links: &fakeLinks{}, clock: &clock{now: start}, ops: ops}
 
 	h.m = New(Config{
-		Socket:    "/run/charon/charon.vici",
-		Operators: func(context.Context) ([]db.Operator, error) { return h.ops, nil },
-		Certificate: func(_ context.Context, name string) (db.Certificate, error) {
-			c, ok := h.certs[name]
-			if !ok {
-				return db.Certificate{}, db.ErrNotFound
-			}
-
-			return c, nil
-		},
+		Socket:      "/run/charon/charon.vici",
+		Operators:   func(context.Context) ([]db.Operator, error) { return h.ops, nil },
 		Now:         h.clock.Now,
 		Logger:      slog.New(slog.NewTextHandler(&h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		dial:        h.f.client(true),
@@ -492,11 +483,11 @@ func TestCertificateTunnel(t *testing.T) {
 	pkcs8, _ := x509.MarshalPKCS8PrivateKey(p.key)
 
 	o := pskOperator(3, "A", "203.0.113.1", "10.45.0.0/16")
-	o.IPsec.Auth, o.IPsec.PSK, o.IPsec.Certificate = db.IPsecCertificate, "", "neutral-host"
+	o.IPsec.Auth, o.IPsec.PSK = db.IPsecCertificate, ""
 	o.IPsec.SeGWID, o.IPsec.OperatorCA = "segw.operator-a.example", pki.EncodeChain([]*x509.Certificate{p.ca})
 
 	h := newHarness(t, o)
-	h.certs["neutral-host"] = db.Certificate{Name: "neutral-host", PrivateKey: pkcs8, Chain: pki.EncodeChain([]*x509.Certificate{p.leaf, p.ca})}
+	h.ops[0].Certificate = &db.OperatorCertificate{Origin: db.CertificateImported, PrivateKey: pkcs8, Chain: pki.EncodeChain([]*x509.Certificate{p.leaf, p.ca})}
 
 	id, err := keyID(p.leaf)
 	if err != nil {
@@ -555,7 +546,7 @@ func TestCertificateTunnel(t *testing.T) {
 	}
 
 	renewed, _ := x509.ParseCertificate(renewedDER)
-	h.certs["neutral-host"] = db.Certificate{Name: "neutral-host", PrivateKey: pkcs8, Chain: pki.EncodeChain([]*x509.Certificate{renewed, p.ca})}
+	h.ops[0].Certificate = &db.OperatorCertificate{Origin: db.CertificateImported, PrivateKey: pkcs8, Chain: pki.EncodeChain([]*x509.Certificate{renewed, p.ca})}
 	h.pass(t)
 
 	if calls := h.f.takeCalls(); !slices.Contains(calls, "rekey ike=mocn-3 reauth=yes") {
@@ -567,12 +558,17 @@ func TestCertificateProblem(t *testing.T) {
 	t.Parallel()
 
 	o := pskOperator(3, "A", "203.0.113.1", "10.45.0.0/16")
-	o.IPsec.Auth, o.IPsec.Certificate = db.IPsecCertificate, "gone"
+	o.IPsec.Auth, o.IPsec.PSK = db.IPsecCertificate, ""
 	h := newHarness(t, o)
 	h.pass(t)
 
-	if s := h.status(t, 3); s.State != StateDown || s.Error != "certificate gone: not found" {
+	if s := h.status(t, 3); s.State != StateDown || s.Reason != ReasonCertificateMissing ||
+		s.Error != "no certificate is installed" {
 		t.Fatalf("status = %+v", s)
+	}
+
+	if len(h.f.conns) != 0 {
+		t.Fatalf("conns = %v", h.f.conns)
 	}
 }
 
@@ -712,14 +708,17 @@ func TestSelfSignedSeGWCertificateIsPinned(t *testing.T) {
 	self := p.ca
 
 	o := pskOperator(3, "A", "203.0.113.1", "10.45.0.0/16")
-	o.IPsec.Auth, o.IPsec.PSK, o.IPsec.Certificate = db.IPsecCertificate, "", "neutral-host"
+	o.IPsec.Auth, o.IPsec.PSK = db.IPsecCertificate, ""
 	o.IPsec.SeGWID, o.IPsec.OperatorCA = "CN=Operator CA", pki.EncodeChain([]*x509.Certificate{self})
 
 	pkcs8, _ := x509.MarshalPKCS8PrivateKey(p.key)
 
-	tn, err := tunnelOf(o, func(string) (db.Certificate, error) {
-		return db.Certificate{PrivateKey: pkcs8, Chain: pki.EncodeChain([]*x509.Certificate{p.leaf})}, nil
-	})
+	o.Certificate = &db.OperatorCertificate{
+		Origin: db.CertificateImported, PrivateKey: pkcs8,
+		Chain: pki.EncodeChain([]*x509.Certificate{p.leaf}),
+	}
+
+	tn, err := tunnelOf(o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -736,9 +735,7 @@ func TestSelfSignedSeGWCertificateIsPinned(t *testing.T) {
 
 	o.IPsec.SeGWID = "segw.operator-a.example"
 
-	if tn, err = tunnelOf(o, func(string) (db.Certificate, error) {
-		return db.Certificate{PrivateKey: pkcs8, Chain: pki.EncodeChain([]*x509.Certificate{p.leaf})}, nil
-	}); err != nil || len(tn.Pinned) != 0 || len(tn.CAs) != 1 {
+	if tn, err = tunnelOf(o); err != nil || len(tn.Pinned) != 0 || len(tn.CAs) != 1 {
 		t.Fatalf("a CA that does not carry the SeGW ID: %+v, %v", tn, err)
 	}
 }
@@ -750,11 +747,11 @@ func certificateHarness(t *testing.T) (*harness, testPKI) {
 	pkcs8, _ := x509.MarshalPKCS8PrivateKey(p.key)
 
 	o := pskOperator(3, "A", "203.0.113.1", "10.45.0.0/16")
-	o.IPsec.Auth, o.IPsec.PSK, o.IPsec.Certificate = db.IPsecCertificate, "", "neutral-host"
+	o.IPsec.Auth, o.IPsec.PSK = db.IPsecCertificate, ""
 	o.IPsec.SeGWID, o.IPsec.OperatorCA = "segw.operator-a.example", pki.EncodeChain([]*x509.Certificate{p.ca})
 
 	h := newHarness(t, o)
-	h.certs["neutral-host"] = db.Certificate{Name: "neutral-host", PrivateKey: pkcs8, Chain: pki.EncodeChain([]*x509.Certificate{p.leaf, p.ca})}
+	h.ops[0].Certificate = &db.OperatorCertificate{Origin: db.CertificateImported, PrivateKey: pkcs8, Chain: pki.EncodeChain([]*x509.Certificate{p.leaf, p.ca})}
 	h.f.peerCerts = [][]byte{p.peer.Raw}
 
 	return h, p
@@ -835,33 +832,18 @@ func TestChangeDuringAttempt(t *testing.T) {
 	}
 }
 
-func TestTransientCertificateError(t *testing.T) {
+func TestCertificateRemovedTakesTunnelDown(t *testing.T) {
 	t.Parallel()
 
 	h, _ := certificateHarness(t)
 	h.pass(t)
 	h.settle(t)
 
-	good := h.m.cfg.Certificate
-	h.m.cfg.Certificate = func(context.Context, string) (db.Certificate, error) {
-		return db.Certificate{}, errors.New("database is locked")
-	}
-
+	h.ops[0].Certificate = &db.OperatorCertificate{CSRPrivateKey: []byte{1}, CSR: "csr"}
 	h.pass(t)
 
-	if s := h.status(t, 3); s.State != StateUp || h.f.sas["mocn-3"] == nil {
+	if s := h.status(t, 3); s.State != StateDown || s.Reason != ReasonCertificateMissing {
 		t.Fatalf("status = %+v", s)
-	}
-
-	if !strings.Contains(h.logs.String(), "keeping the last IPsec settings") {
-		t.Fatal("no warning")
-	}
-
-	h.m.cfg.Certificate = good
-	h.pass(t)
-
-	if s := h.status(t, 3); s.State != StateUp {
-		t.Fatalf("after recovery = %+v", s)
 	}
 }
 
@@ -873,7 +855,7 @@ func TestAuthSwitchReloadsPSK(t *testing.T) {
 
 	psk := o
 	p := *o.IPsec
-	p.Auth, p.PSK, p.Certificate, p.OperatorCA = db.IPsecPSK, "0123456789abcdef", "", ""
+	p.Auth, p.PSK, p.OperatorCA = db.IPsecPSK, "0123456789abcdef", ""
 	psk.IPsec = &p
 
 	h.ops[0] = psk
@@ -966,5 +948,28 @@ ellamocn_ipsec_connection_attempts_total{operator="A",result="success"} 1
 `
 	if err := testutil.CollectAndCompare(h.m, strings.NewReader(want), "ellamocn_ipsec_connection_attempts_total"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestPSKOwnersFollowLocalID(t *testing.T) {
+	t.Parallel()
+
+	o := pskOperator(1, "A", "203.0.113.1", "10.45.0.0/16")
+	h := newHarness(t, o)
+	h.pass(t)
+	h.settle(t)
+
+	if got := h.f.shared["mocn-1"].Get("owners"); !reflect.DeepEqual(got, []string{"203.0.113.1"}) {
+		t.Fatalf("owners = %v", got)
+	}
+
+	p := *o.IPsec
+	p.LocalID = "a.neutralhost.example"
+	o.IPsec = &p
+	h.ops[0] = o
+	h.pass(t)
+
+	if got := h.f.shared["mocn-1"].Get("owners"); !reflect.DeepEqual(got, []string{"203.0.113.1", "a.neutralhost.example"}) {
+		t.Fatalf("owners = %v", got)
 	}
 }

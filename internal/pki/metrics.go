@@ -11,9 +11,9 @@ const collectTimeout = 5 * time.Second
 
 var expiryDesc = prometheus.NewDesc(
 	"ellamocn_ipsec_certificate_expiry_timestamp_seconds",
-	"Earliest expiry in the chain of each certificate on the Certificates page, in seconds since the Unix epoch. "+
-		"Absent while a CSR is pending.",
-	[]string{"certificate"}, nil,
+	"Earliest expiry in the chain of the certificate Ella MOCN authenticates with to each operator's SeGW, in seconds "+
+		"since the Unix epoch. Absent while no certificate is installed.",
+	[]string{"operator"}, nil,
 )
 
 type ExpiryCollector struct {

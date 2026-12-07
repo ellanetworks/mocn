@@ -1,210 +1,111 @@
 ---
-description: Step-by-step instructions to reach an operator through a route-based IPsec tunnel from Ella MOCN.
+description: Step-by-step instructions to reach an operator's core through an IPsec tunnel to its security gateway.
 ---
 
 # Connect an Operator over IPsec
 
-This guide connects Ella MOCN to an operator's security gateway through a route-based IPsec tunnel, using strongSwan.
+This guide connects Ella MOCN to an operator's security gateway (SeGW) through an IPsec tunnel. Ella MOCN then reaches the operator's MMEs and AMFs through the tunnel.
 
-=== "Host"
+Get from the operator:
 
-    ### Prerequisites
+- The SeGW's address and its IKE identity (SeGW ID).
+- Ella MOCN's addresses inside the tunnel (inner addresses).
+- The operator's networks that hold its MMEs, AMFs, S-GWs and UPFs.
+- The operator's CA certificate, or a pre-shared key.
 
-    - **Host**: Ubuntu Server 26.04, with a certificate and private key signed by a CA the operator trusts.
-    - **Operator's security gateway**: its address and its CA certificate.
-    - **Operator's networks**: the networks that hold the operator's MMEs, AMFs, S-GWs and UPFs.
+## 1. Run charon
 
-    ### 1. Install strongSwan
-
-    ```shell
-    sudo apt update
-    sudo apt install -y strongswan-swanctl charon-systemd
-    ```
-
-    ### 2. Create the xfrm Interface
-
-    Create one xfrm interface per operator. Set its MTU to the MTU of the interface that reaches the operator's security gateway, minus 100 bytes for IPsec.
-
-    Create `/etc/systemd/network/50-xfrm-opa.netdev`:
-
-    ```ini
-    [NetDev]
-    Name=xfrm-opa
-    Kind=xfrm
-    MTUBytes=1400
-
-    [Xfrm]
-    InterfaceId=1
-    Independent=yes
-    ```
-
-    Create `/etc/systemd/network/50-xfrm-opa.network`, with Ella MOCN's address toward the operator and a route to the operator's networks from that address:
-
-    ```ini
-    [Match]
-    Name=xfrm-opa
-
-    [Network]
-    Address=192.0.2.10/32
-
-    [Route]
-    Destination=10.45.0.0/16
-    PreferredSource=192.0.2.10
-    ```
-
-    Apply the configuration:
+=== "Snap"
 
     ```shell
-    sudo networkctl reload
+    sudo snap connect ella-mocn:network-control
+    sudo snap start --enable ella-mocn.charon
     ```
 
-    Check that the operator's networks are routed through the xfrm interface:
+=== "Docker"
+
+    In `docker-compose.yaml`, add `NET_ADMIN` and the `charon-run` volume to the `ella-mocn` service, and add a `charon` service:
+
+    ```yaml
+    services:
+      ella-mocn:
+        cap_add: [NET_ADMIN]
+        volumes:
+          - ella-mocn-data:/data
+          - charon-run:/run/charon
+      charon:
+        image: ghcr.io/ellanetworks/ella-mocn:latest
+        entrypoint: /usr/lib/ipsec/charon
+        restart: unless-stopped
+        network_mode: host
+        cap_add: [NET_ADMIN, NET_BIND_SERVICE]
+        volumes:
+          - charon-run:/run/charon
+
+    volumes:
+      charon-run:
+    ```
 
     ```shell
-    ip route get 10.45.0.1
+    docker compose up -d
     ```
-
-    ### 3. Configure the Tunnel
-
-    Install the host's certificate and key, and the operator's CA certificate:
-
-    ```shell
-    sudo install -m 644 mocn.pem /etc/swanctl/x509/
-    sudo install -m 600 mocn.key /etc/swanctl/private/
-    sudo install -m 644 operator-a-ca.pem /etc/swanctl/x509ca/
-    ```
-
-    Create `/etc/swanctl/conf.d/operator-a.conf`:
-
-    ```
-    connections {
-        operator-a {
-            version = 2
-            local_addrs = 198.51.100.10
-            remote_addrs = 203.0.113.1
-            local {
-                auth = pubkey
-                certs = mocn.pem
-            }
-            remote {
-                auth = pubkey
-                id = "CN=segw.operator-a.example"
-            }
-            if_id_in = 1
-            if_id_out = 1
-            children {
-                operator-a {
-                    local_ts = 192.0.2.10/32
-                    remote_ts = 10.45.0.0/16
-                    start_action = start
-                    dpd_action = restart
-                }
-            }
-        }
-    }
-    ```
-
-    - `local_addrs` and `remote_addrs`: the host's address and the operator's security gateway.
-    - `remote.id`: the identity in the operator's security gateway certificate.
-    - `local_ts`: Ella MOCN's address toward the operator.
-    - `remote_ts`: the operator's networks.
-    - `if_id_in` and `if_id_out`: the `InterfaceId` of the xfrm interface.
-
-    ### 4. Start the Tunnel
-
-    ```shell
-    sudo swanctl --load-all
-    ```
-
-    Check that the tunnel is up:
-
-    ```shell
-    sudo swanctl --list-sas
-    ```
-
-    Then [connect the operator](connect_an_operator.md). Its MMEs and AMFs are reached through the tunnel.
 
 === "Kubernetes"
 
-    ### Prerequisites
+    In `values.yaml`, set:
 
-    - **Ella MOCN**: installed with the Helm chart, in a namespace that allows privileged pods.
-    - **Operator's security gateway**: its address, its identity and the credentials it accepts.
-    - **Operator's networks**: the networks that hold the operator's MMEs, AMFs, S-GWs and UPFs.
-
-    ### 1. Create the swanctl Configuration
-
-    Create `operator-a.conf`, with an `if_id_in` and `if_id_out` per operator:
-
+    ```yaml
+    ipsec:
+      enabled: true
     ```
-    connections {
-        operator-a {
-            version = 2
-            remote_addrs = 203.0.113.1
-            local {
-                auth = psk
-                id = mocn.example
-            }
-            remote {
-                auth = psk
-                id = segw.operator-a.example
-            }
-            if_id_in = 1
-            if_id_out = 1
-            children {
-                operator-a {
-                    local_ts = 192.0.2.10/32
-                    remote_ts = 10.45.0.0/16
-                    start_action = start
-                    dpd_action = restart
-                }
-            }
-        }
-    }
-    secrets {
-        ike-operator-a {
-            id-1 = mocn.example
-            id-2 = segw.operator-a.example
-            secret = "<pre-shared key>"
-        }
-    }
-    ```
-
-    To authenticate with certificates instead, add them to the Secret below and reference them by their path in `/etc/swanctl/conf.d`.
-
-    ### 2. Create the Secret
 
     ```shell
-    kubectl -n ella create secret generic ella-mocn-ipsec --from-file=operator-a.conf
+    helm upgrade ella-mocn oci://ghcr.io/ellanetworks/charts/ella-mocn --version <version> --namespace ella -f values.yaml
     ```
 
-    ### 3. Turn On IPsec
+    The namespace must allow the `privileged` Pod Security level.
 
-    1. In `values.yaml`, add one xfrm interface per operator. Set `id` to the connection's `if_id_in` and `if_id_out`, `address` to Ella MOCN's address toward the operator, `mtu` to the MTU toward the operator's security gateway minus 100, and `routes` to the operator's networks:
+## 2. Turn On IPsec
 
-        ```yaml
-        ipsec:
-          enabled: true
-          secretName: ella-mocn-ipsec
-          interfaces:
-            - name: xfrm-opa
-              id: 1
-              address: 192.0.2.10/32
-              mtu: 1400
-              routes:
-                - 10.45.0.0/16
-        ```
+1. Open the operator. In **IPsec**, on the **Tunnel** panel, click **Edit**.
+2. Under **Authentication**, choose **Certificate**.
+3. Enter the **SeGW address** and the **SeGW ID**.
+4. Paste the operator's CA certificate into **Operator CA**.
+5. Enter the **Inner addresses** and the **Operator networks**.
+6. Click **Save**.
 
-    2. Upgrade the chart:
+The tunnel's status is **Down** until a certificate is installed.
 
-        ```shell
-        helm upgrade ella-mocn oci://ghcr.io/ellanetworks/charts/ella-mocn --version <version> --namespace ella -f values.yaml
-        ```
+## 3. Install a Certificate
 
-    3. Check that the tunnel is up:
+To have the operator's CA sign a certificate for Ella MOCN:
 
-        ```shell
-        kubectl -n ella exec ella-mocn-0 -c ipsec -- swanctl --list-sas
-        ```
+1. On the **Certificate** panel, click **Actions**, then **Generate CSR**.
+2. Enter the **Subject** and the names the operator expects, then click **Generate**.
+3. In the **Pending CSR** dialog, click **Download**, and send the CSR to the operator.
+4. When the operator returns the signed certificate, click **Actions**, then **Install Signed Certificate**.
+5. Paste the certificate, followed by any intermediate CA certificates, into **Certificate chain**, then click **Install**.
 
-    Then [connect the operator](connect_an_operator.md). Its MMEs and AMFs are reached through the tunnel.
+To use a certificate and private key you already have instead, click **Actions**, then **Import Certificate**, paste the **Certificate chain** and the **Private key**, and click **Import**.
+
+## 4. Check the Tunnel
+
+On the **Tunnel** panel, check that the status is **Up**. Hover over the status to see the reason it is not.
+
+Then [connect the operator's MMEs and AMFs](connect_an_operator.md). Their addresses must be in the operator networks.
+
+## Use a Pre-shared Key
+
+1. On the **Tunnel** panel, click **Edit**.
+2. Under **Authentication**, choose **Pre-shared key**.
+3. Enter the key the operator gave you in **Pre-shared key**, or click **Generate** and send the key to the operator.
+4. If another operator with a pre-shared key uses the same SeGW ID, give each of the two operators its own **Local ID**.
+5. Click **Save**.
+
+## Renew the Certificate
+
+1. On the **Certificate** panel, click **Actions**, then **Generate CSR**. The current subject and names are filled in.
+2. Click **Generate**, and send the CSR to the operator.
+3. When the operator returns the signed certificate, click **Actions**, then **Install Signed Certificate**, paste the chain and click **Install**.
+
+The current certificate stays in use until the new one is installed.

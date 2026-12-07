@@ -21,7 +21,6 @@ type IPsec struct {
 	SeGWID           string
 	LocalID          string
 	Auth             IPsecAuth
-	Certificate      string
 	OperatorCA       string
 	PSK              string
 	InnerIPv4        netip.Addr
@@ -38,27 +37,9 @@ func insertIPsec(ctx context.Context, tx querier, operatorID int64, p *IPsec) er
 		return nil
 	}
 
-	var certificateID sql.NullInt64
-
-	if p.Auth == IPsecCertificate {
-		var hasChain bool
-
-		err := tx.QueryRowContext(ctx, `SELECT id, chain IS NOT NULL FROM certificates WHERE name = ?`, p.Certificate).
-			Scan(&certificateID, &hasChain)
-
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
-			return fmt.Errorf("%w: %s", ErrNoCertificate, p.Certificate)
-		case err != nil:
-			return err
-		case !hasChain:
-			return fmt.Errorf("%w: %s", ErrCSRPending, p.Certificate)
-		}
-	}
-
 	if _, err := tx.ExecContext(ctx, `INSERT INTO operator_ipsec (operator_id, segw_address, segw_id, local_id, auth,
-		certificate_id, operator_ca, psk, inner_ipv4, inner_ipv6) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		operatorID, p.SeGWAddress, nullableString(p.SeGWID), nullableString(p.LocalID), p.Auth, certificateID,
+		operator_ca, psk, inner_ipv4, inner_ipv6) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		operatorID, p.SeGWAddress, nullableString(p.SeGWID), nullableString(p.LocalID), p.Auth,
 		nullableString(p.OperatorCA), nullableString(p.PSK), nullableAddr(p.InnerIPv4), nullableAddr(p.InnerIPv6)); err != nil {
 		if strings.Contains(err.Error(), "inner_ipv") {
 			return operatorError(err, "IPsec inner address "+innerAddresses(p))
@@ -74,7 +55,31 @@ func insertIPsec(ctx context.Context, tx querier, operatorID int64, p *IPsec) er
 		}
 	}
 
-	return checkIPsecOverlaps(ctx, tx, operatorID)
+	if err := checkIPsecOverlaps(ctx, tx, operatorID); err != nil || p.Auth != IPsecPSK {
+		return err
+	}
+
+	return checkPSKIdentities(ctx, tx, operatorID)
+}
+
+func checkPSKIdentities(ctx context.Context, tx querier, operatorID int64) error {
+	const identities = `SELECT operator_id, lower(COALESCE(segw_id, segw_address)) AS segw,
+		lower(COALESCE(local_id, '')) AS local FROM operator_ipsec WHERE auth = 'psk'`
+
+	var segwID string
+
+	err := tx.QueryRowContext(ctx, `SELECT a.segw FROM (`+identities+`) a JOIN (`+identities+`) b
+		ON a.segw = b.segw AND a.operator_id <> b.operator_id AND (a.local = b.local OR a.local = '' OR b.local = '')
+		WHERE a.operator_id = ? LIMIT 1`, operatorID).Scan(&segwID)
+
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil
+	case err != nil:
+		return err
+	}
+
+	return fmt.Errorf("%w: a pre-shared key for SeGW ID %s, so each needs its own ipsec.local_id", ErrDuplicate, segwID)
 }
 
 func innerAddresses(p *IPsec) string {
@@ -202,22 +207,21 @@ func (r ipsecRange) describe() string {
 }
 
 func loadIPsec(ctx context.Context, q querier, byID map[int64]*Operator) error {
-	if err := each(ctx, q, `SELECT i.operator_id, i.segw_address, i.segw_id, i.local_id, i.auth, c.name, i.operator_ca,
-		i.psk, i.inner_ipv4, i.inner_ipv6 FROM operator_ipsec i LEFT JOIN certificates c ON c.id = i.certificate_id`,
+	if err := each(ctx, q, `SELECT operator_id, segw_address, segw_id, local_id, auth, operator_ca, psk, inner_ipv4,
+		inner_ipv6 FROM operator_ipsec`,
 		func(s scanner) error {
 			var (
-				id                                                   int64
-				p                                                    IPsec
-				segwID, localID, cert, ca, psk, innerIPv4, innerIPv6 sql.NullString
+				id                                             int64
+				p                                              IPsec
+				segwID, localID, ca, psk, innerIPv4, innerIPv6 sql.NullString
 			)
 
-			if err := s.Scan(&id, &p.SeGWAddress, &segwID, &localID, &p.Auth, &cert, &ca, &psk, &innerIPv4,
+			if err := s.Scan(&id, &p.SeGWAddress, &segwID, &localID, &p.Auth, &ca, &psk, &innerIPv4,
 				&innerIPv6); err != nil {
 				return err
 			}
 
-			p.SeGWID, p.LocalID, p.Certificate, p.OperatorCA, p.PSK = segwID.String, localID.String, cert.String,
-				ca.String, psk.String
+			p.SeGWID, p.LocalID, p.OperatorCA, p.PSK = segwID.String, localID.String, ca.String, psk.String
 
 			var err error
 

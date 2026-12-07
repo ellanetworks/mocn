@@ -15,7 +15,7 @@ func TestIPsecAuditDetails(t *testing.T) {
 		OperatorNetworks: []netip.Prefix{netip.MustParsePrefix("10.45.0.0/16")},
 	}
 	cur := &db.IPsec{
-		SeGWAddress: "192.0.2.2", SeGWID: "segw.example", Auth: db.IPsecCertificate, Certificate: "neutral-host",
+		SeGWAddress: "192.0.2.2", SeGWID: "segw.example", Auth: db.IPsecCertificate,
 		OperatorCA: "pem", InnerIPv4: netip.MustParseAddr("10.0.0.1"),
 		OperatorNetworks: []netip.Prefix{netip.MustParsePrefix("10.46.0.0/16")},
 	}
@@ -31,7 +31,7 @@ func TestIPsecAuditDetails(t *testing.T) {
 		"unchanged": {old, old, false, ""},
 		"psk":       {old, old, true, ", IPsec changed: PSK"},
 		"many": {old, cur, false, ", IPsec changed: SeGW address to 192.0.2.2, SeGW ID, auth to certificate, " +
-			"certificate to neutral-host, operator CA, operator networks"},
+			"operator CA, operator networks"},
 	} {
 		if got := ipsecAuditDetails(tc.old, tc.cur, tc.psk); got != tc.want {
 			t.Errorf("%s = %q, want %q", name, got, tc.want)

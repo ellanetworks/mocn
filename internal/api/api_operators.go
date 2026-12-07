@@ -113,11 +113,6 @@ func createOperator(a *auth) http.Handler {
 			return
 		}
 
-		if err := checkLocalID(r.Context(), cfg, o.IPsec); err != nil {
-			writeError(r.Context(), w, http.StatusBadRequest, err.Error(), nil, cfg.Logger)
-			return
-		}
-
 		id, err := cfg.Operators.CreateOperator(r.Context(), o)
 		if err != nil {
 			writeOperatorError(w, r, cfg, err, "Failed to create operator")
@@ -163,7 +158,9 @@ func updateOperator(a *auth) http.Handler {
 			return
 		}
 
-		if err := checkLocalID(r.Context(), cfg, o.IPsec); err != nil {
+		o.Certificate = old.Certificate
+
+		if err := checkLocalID(o.IPsec, o.Certificate); err != nil {
 			writeError(r.Context(), w, http.StatusBadRequest, err.Error(), nil, cfg.Logger)
 			return
 		}
@@ -245,13 +242,6 @@ func writeOperatorError(w http.ResponseWriter, r *http.Request, cfg Config, err 
 	case errors.Is(err, db.ErrTooManyPLMNs):
 		_, msg, _ := strings.Cut(err.Error(), db.ErrTooManyPLMNs.Error()+": ")
 		writeError(r.Context(), w, http.StatusBadRequest, msg, err, cfg.Logger)
-	case errors.Is(err, db.ErrNoCertificate):
-		_, name, _ := strings.Cut(err.Error(), db.ErrNoCertificate.Error()+": ")
-		writeError(r.Context(), w, http.StatusBadRequest, "Certificate "+name+" not found", nil, cfg.Logger)
-	case errors.Is(err, db.ErrCSRPending):
-		_, name, _ := strings.Cut(err.Error(), db.ErrCSRPending.Error()+": ")
-		writeError(r.Context(), w, http.StatusBadRequest,
-			"Certificate "+name+" has no signed certificate chain yet: upload it first", nil, cfg.Logger)
 	case errors.Is(err, db.ErrOverlap):
 		_, msg, _ := strings.Cut(err.Error(), db.ErrOverlap.Error()+": ")
 		writeError(r.Context(), w, http.StatusConflict, msg, err, cfg.Logger)
@@ -268,7 +258,7 @@ func operatorResponse(cfg Config, o db.Operator) Operator {
 		Name: o.Name, PWSOperator: o.PWSOperator, PLMNs: plmnsOfDB(o.PLMNs),
 		MMEs: make([]MME, 0, len(o.MMEs)), AMFs: make([]AMF, 0, len(o.AMFs)),
 		UserPlane: &UserPlane{Aggregation: &aggregation},
-		IPsec:     ipsecResponse(o.IPsec),
+		IPsec:     ipsecResponse(o.IPsec, o.Certificate),
 	}
 
 	for _, m := range o.MMEs {
@@ -325,7 +315,6 @@ func ipsecAuditDetails(old, cur *db.IPsec, pskSent bool) string {
 		{"SeGW ID", old.SeGWID != cur.SeGWID},
 		{"local ID", old.LocalID != cur.LocalID},
 		{"auth to " + string(cur.Auth), old.Auth != cur.Auth},
-		{"certificate to " + cur.Certificate, old.Certificate != cur.Certificate && cur.Certificate != ""},
 		{"operator CA", old.OperatorCA != cur.OperatorCA},
 		{"inner addresses", old.InnerIPv4 != cur.InnerIPv4 || old.InnerIPv6 != cur.InnerIPv6},
 		{"operator networks", !slices.Equal(old.OperatorNetworks, cur.OperatorNetworks)},

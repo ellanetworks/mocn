@@ -38,6 +38,7 @@ const (
 	ReasonCertificateInvalid Reason = "certificate_invalid"
 	ReasonProposalRejected   Reason = "proposal_rejected"
 	ReasonConfigInvalid      Reason = "config_invalid"
+	ReasonCertificateMissing Reason = "certificate_missing"
 	ReasonOther              Reason = "other"
 )
 
@@ -79,11 +80,10 @@ type Status struct {
 }
 
 type Config struct {
-	Socket      string
-	Operators   func(ctx context.Context) ([]db.Operator, error)
-	Certificate func(ctx context.Context, name string) (db.Certificate, error)
-	Now         func() time.Time
-	Logger      *slog.Logger
+	Socket    string
+	Operators func(ctx context.Context) ([]db.Operator, error)
+	Now       func() time.Time
+	Logger    *slog.Logger
 
 	dial        func(ctx context.Context) (client, error)
 	dialAttempt func(ctx context.Context) (client, error)
@@ -429,7 +429,7 @@ func (m *Manager) pass(ctx context.Context, c client) {
 	}
 
 	desired := map[int64]tunnel{}
-	problems := map[int64]string{}
+	problems := map[int64]error{}
 	names := map[int64]string{}
 
 	for _, o := range ops {
@@ -439,19 +439,13 @@ func (m *Manager) pass(ctx context.Context, c client) {
 
 		names[o.ID] = o.Name
 
-		t, err := tunnelOf(o, func(name string) (db.Certificate, error) { return m.cfg.Certificate(ctx, name) })
-
-		switch {
-		case err == nil:
-			desired[o.ID] = t
-		case errors.Is(err, errTransient) && m.tunnels[o.ID] != nil && m.tunnels[o.ID].spec.OperatorID != 0:
-			m.cfg.Logger.WarnContext(ctx, "keeping the last IPsec settings", slog.String("operator", o.Name),
-				slog.Any("error", err))
-
-			desired[o.ID] = m.tunnels[o.ID].spec
-		default:
-			problems[o.ID] = err.Error()
+		t, err := tunnelOf(o)
+		if err != nil {
+			problems[o.ID] = err
+			continue
 		}
+
+		desired[o.ID] = t
 	}
 
 	for id := range m.tunnels {
@@ -473,7 +467,13 @@ func (m *Manager) pass(ctx context.Context, c client) {
 	for id, problem := range problems {
 		st := m.state(id)
 		before := st.status
-		st.set(m.cfg.Now(), StateDown, netip.Addr{}, ReasonConfigInvalid, problem)
+
+		reason := ReasonConfigInvalid
+		if errors.Is(problem, errCertificateMissing) {
+			reason = ReasonCertificateMissing
+		}
+
+		st.set(m.cfg.Now(), StateDown, netip.Addr{}, reason, problem.Error())
 		m.report(ctx, names[id], st, before)
 	}
 
@@ -744,21 +744,40 @@ func (m *Manager) prepare(ctx context.Context, c client, st *tunnelState, t tunn
 		return fmt.Errorf("set up interface %s: %w", linkName(t.OperatorID), err)
 	}
 
-	if t.Auth == db.IPsecPSK && st.shared != t.PSK+"\x00"+t.SeGWID {
-		owner, err := ikeID(t.SeGWID)
+	if t.Auth == db.IPsecPSK && st.shared != t.PSK+"\x00"+t.SeGWID+"\x00"+t.LocalID {
+		owners, err := pskOwners(t)
 		if err != nil {
 			return err
 		}
 
 		if err := call(ctx, c, "load-shared", "id", sharedID(t.OperatorID), "type", "IKE", "data", t.PSK,
-			"owners", []string{owner}); err != nil {
+			"owners", owners); err != nil {
 			return fmt.Errorf("load the PSK: %w", err)
 		}
 
-		st.shared = t.PSK + "\x00" + t.SeGWID
+		st.shared = t.PSK + "\x00" + t.SeGWID + "\x00" + t.LocalID
 	}
 
 	return nil
+}
+
+func pskOwners(t tunnel) ([]string, error) {
+	var owners []string
+
+	for _, id := range []string{t.SeGWID, t.LocalID} {
+		if id == "" {
+			continue
+		}
+
+		owner, err := ikeID(id)
+		if err != nil {
+			return nil, err
+		}
+
+		owners = append(owners, owner)
+	}
+
+	return owners, nil
 }
 
 func (m *Manager) connect(ctx context.Context, c client, st *tunnelState, t tunnel) error {
