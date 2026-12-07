@@ -71,4 +71,4 @@ GET /api/v1/openapi.yaml
 - 429 - Too many requests. `Retry-After` is the seconds to wait.
 - 500 - Internal server error.
 - 502 - The identity provider cannot be reached or used. See [Update the OIDC settings](oidc.md#update-the-oidc-settings).
-- 503 - Not ready. See [Check readiness](status.md#check-readiness). Also: charon is not reachable, for an [IPsec reset](operators.md#reset-an-operators-ipsec-tunnel).
+- 503 - Not ready. See [Check readiness](status.md#check-readiness).

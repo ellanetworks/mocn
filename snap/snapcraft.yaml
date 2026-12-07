@@ -22,8 +22,6 @@ apps:
     install-mode: disable
     command: bin/mocn --config $SNAP_COMMON/mocn.yaml
     restart-condition: on-failure
-    environment:
-      STRONGSWAN_CONF: $SNAP/etc/strongswan.conf
     plugs:
       - network
       - network-bind
@@ -73,8 +71,6 @@ parts:
       craftctl default
       STRONGSWAN_PIDDIR=/run/snap.ella-mocn ./build.sh ${CRAFT_PART_INSTALL}
       rm -rf ${CRAFT_PART_INSTALL}/run
-      sed -i 's|unix:///run/charon/charon.vici|unix:///run/snap.ella-mocn/charon.vici|' ${CRAFT_PART_INSTALL}/etc/strongswan.conf
-      grep -q 'unix:///run/snap.ella-mocn/charon.vici' ${CRAFT_PART_INSTALL}/etc/strongswan.conf
 
   config:
     plugin: dump

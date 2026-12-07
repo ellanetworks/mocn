@@ -29,7 +29,13 @@ Choose one of the installation methods below.
 
 === "Binary"
 
-    The binary does not include IPsec to operators. To connect operators over IPsec, use the snap, Docker or Kubernetes.
+    Install [strongSwan charon](https://docs.strongswan.org/docs/latest/daemons/charon.html):
+
+    ```shell
+    sudo apt update
+    sudo apt -y install strongswan-charon strongswan-swanctl libstrongswan-extra-plugins
+    sudo systemctl disable --now strongswan-starter
+    ```
 
     Download and extract Ella MOCN (replace `amd64` with `arm64` on arm64 hosts):
 
@@ -47,12 +53,10 @@ Choose one of the installation methods below.
     Start Ella MOCN:
 
     ```shell
-    ./mocn --config mocn.yaml
+    sudo ./mocn --config mocn.yaml
     ```
 
 === "Source"
-
-    A build from source does not include IPsec to operators. To connect operators over IPsec, use the snap, Docker or Kubernetes.
 
     Install the required dependencies:
 
@@ -60,7 +64,8 @@ Choose one of the installation methods below.
     sudo snap install go --channel=1.27/stable --classic
     sudo snap install node --channel=24/stable --classic
     sudo apt update
-    sudo apt -y install gcc
+    sudo apt -y install gcc strongswan-charon strongswan-swanctl libstrongswan-extra-plugins
+    sudo systemctl disable --now strongswan-starter
     ```
 
     Clone the Ella MOCN repository:
@@ -83,6 +88,7 @@ Choose one of the installation methods below.
     go build -o mocn -ldflags "-s -w -X github.com/ellanetworks/mocn/version.GitCommit=$(git rev-parse HEAD)" ./cmd/mocn
     ```
 
+
     Configure Ella MOCN:
 
     ```shell
@@ -92,7 +98,7 @@ Choose one of the installation methods below.
     Start Ella MOCN:
 
     ```shell
-    ./mocn --config mocn.yaml
+    sudo ./mocn --config mocn.yaml
     ```
 
 === "Docker"
@@ -150,21 +156,13 @@ Choose one of the installation methods below.
 
     Ensure your Kubernetes cluster meets the [Kubernetes requirements](../reference/system_reqs.md#kubernetes).
 
-    Create `values.yaml`. To give Ella MOCN an S1 and NG address on the radios' network, set `address` to that address and `master` to the host interface that connects to your radios:
+    Create `values.yaml`, with Ella MOCN's address on the radios' network and the host interface that connects to your radios:
 
     ```yaml
     ran:
       address: 192.168.252.7/24
       networkAttachment:
         master: eth1
-    ```
-
-    To expose S1 and NG through a Service on the pod network instead, set the Service type:
-
-    ```yaml
-    ran:
-      service:
-        type: LoadBalancer
     ```
 
     Create the namespace, with the `privileged` Pod Security level:

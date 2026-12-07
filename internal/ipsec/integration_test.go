@@ -535,7 +535,14 @@ func (e *integration) startElla() {
 		t.Fatal(err)
 	}
 
+	conf, err := WriteCharonConfig(ellaSocket)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	e.ella, e.ellaLog = exec.CommandContext(context.Background(), charonPath), logFile
+
+	e.ella.Env = append(os.Environ(), "STRONGSWAN_CONF="+conf)
 	e.ella.Stdout, e.ella.Stderr = logFile, logFile
 
 	if err := e.ella.Start(); err != nil {

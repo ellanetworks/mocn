@@ -44,9 +44,8 @@ cd "${work}/strongswan-${STRONGSWAN_VERSION}"
 make -j"$(nproc)"
 make install DESTDIR="${dest}"
 
-rm -rf "${dest}/etc/strongswan.d" "${dest}/etc/swanctl" "${dest}/usr/share/strongswan" "${dest}/usr/share/man"
+rm -rf "${dest}/etc/strongswan.conf" "${dest}/etc/strongswan.d" "${dest}/etc/swanctl" "${dest}/usr/share/strongswan" "${dest}/usr/share/man"
 find "${dest}/usr/lib/ipsec" -name '*.la' -delete
-install -D -m 0644 "${here}/strongswan.conf" "${dest}/etc/strongswan.conf"
 install -D -m 0644 COPYING "${dest}/usr/share/doc/strongswan/COPYING"
 install -D -m 0644 LICENSE "${dest}/usr/share/doc/strongswan/LICENSE"
 install -d -m 0750 "${dest}/run/charon"

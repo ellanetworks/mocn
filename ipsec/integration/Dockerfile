@@ -5,5 +5,5 @@ RUN apt-get update \
     libldap-dev iproute2 util-linux \
   && rm -rf /var/lib/apt/lists/*
 
-COPY strongswan.env build.sh strongswan.conf /src/ipsec/
+COPY strongswan.env build.sh /src/ipsec/
 RUN /src/ipsec/build.sh /strongswan && cp -a /strongswan/. / && rm -rf /strongswan

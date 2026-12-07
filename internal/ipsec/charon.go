@@ -3,6 +3,7 @@ package ipsec
 import (
 	"bufio"
 	"context"
+	_ "embed"
 	"fmt"
 	"io"
 	"log/slog"
@@ -12,8 +13,14 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"text/template"
 	"time"
 )
+
+//go:embed strongswan.conf
+var strongswanConf string
+
+var strongswanConfTemplate = template.Must(template.New("strongswan.conf").Parse(strongswanConf))
 
 const (
 	CharonPath       = "/usr/lib/ipsec/charon"
@@ -84,11 +91,14 @@ func (c Charon) answering(ctx context.Context) bool {
 }
 
 func (c Charon) runOnce(ctx context.Context) error {
-	if err := os.MkdirAll(filepath.Dir(c.Socket), 0o750); err != nil {
+	conf, err := WriteCharonConfig(c.Socket)
+	if err != nil {
 		return err
 	}
 
 	cmd := exec.CommandContext(ctx, c.Path) //nolint:gosec
+
+	cmd.Env = append(os.Environ(), "STRONGSWAN_CONF="+conf)
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	cmd.WaitDelay = charonStopGrace
 
@@ -114,6 +124,25 @@ func (c Charon) runOnce(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+func WriteCharonConfig(socket string) (string, error) {
+	dir := filepath.Dir(socket)
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return "", err
+	}
+
+	var b strings.Builder
+	if err := strongswanConfTemplate.Execute(&b, struct{ Socket string }{socket}); err != nil {
+		return "", err
+	}
+
+	path := filepath.Join(dir, "strongswan.conf")
+	if err := os.WriteFile(path, []byte(b.String()), 0o640); err != nil {
+		return "", err
+	}
+
+	return path, nil
 }
 
 func (c Charon) log(ctx context.Context, out io.Reader) []string {

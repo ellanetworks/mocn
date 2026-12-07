@@ -18,7 +18,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends bzip2 ca-certificates curl gcc make pkg-config libssl-dev \
     libcurl4-openssl-dev libldap-dev \
  && rm -rf /var/lib/apt/lists/*
-COPY ipsec/strongswan.env ipsec/build.sh ipsec/strongswan.conf /src/ipsec/
+COPY ipsec/strongswan.env ipsec/build.sh /src/ipsec/
 RUN /src/ipsec/build.sh /strongswan
 
 FROM debian:trixie-slim
