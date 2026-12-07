@@ -389,7 +389,7 @@ func (e *integration) issueSeGW(cdp string, revoked bool, subject ...pkix.Name) 
 
 	tmpl := &x509.Certificate{
 		SerialNumber: serial, Subject: pkix.Name{CommonName: segwName}, DNSNames: []string{segwName},
-		NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().AddDate(1, 0, 0),
+		NotBefore: time.Now().Add(time.Duration(e.serial)*time.Second - time.Hour), NotAfter: time.Now().AddDate(1, 0, 0),
 		KeyUsage: x509.KeyUsageDigitalSignature,
 	}
 
