@@ -86,7 +86,7 @@ var ellaCoreLog = coreLog{
 func open5gsMMELog(core string) coreLog {
 	return coreLog{
 		args:           []string{"exec", "-T", core, "cat", "/var/log/open5gs/mme.log"},
-		accepted:       []string{"eNB-S1 accepted[10.90.0.30]"},
+		accepted:       []string{"eNB-S1 accepted[192.0.2.30]"},
 		attached:       []string{"[{imsi}] Attach complete"},
 		idle:           []string{"Number of eNB-UEs is now 0"},
 		serviceRequest: []string{"[{imsi}] Service request"},
