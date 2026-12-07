@@ -47,7 +47,13 @@ var ikeProposals = []string{
 
 // TS 33.210 clause 5.3.3
 // TS 33.210 clause 5.3.4
-var espProposals = []string{"aes128gcm16-ecp256-esn-noesn", "aes256gcm16-ecp384-esn-noesn", "aes128-sha256-modp2048-esn-noesn"}
+var espProposals = []string{
+	"aes128gcm16-ecp256-esn-noesn",
+	"aes256gcm16-ecp384-esn-noesn",
+	"aes128-sha256-modp2048-esn-noesn",
+	"aes128gmac-ecp256-esn-noesn",
+	"aes128-sha1-modp2048-esn-noesn",
+}
 
 type tunnel struct {
 	OperatorID int64

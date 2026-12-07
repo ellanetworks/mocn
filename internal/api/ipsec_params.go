@@ -1,6 +1,7 @@
 package api
 
 import (
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -136,6 +137,10 @@ func ipsecAuthOf(p IPsec, out *db.IPsec) error {
 			err = pki.CheckTrust(ca, time.Now())
 		}
 
+		if err == nil {
+			err = checkTrustAnchors(ca, out.SeGWID)
+		}
+
 		if err != nil {
 			return fmt.Errorf("ipsec.operator_ca: %s", strings.TrimPrefix(err.Error(), pki.ErrInvalid.Error()+": "))
 		}
@@ -152,6 +157,26 @@ func ipsecAuthOf(p IPsec, out *db.IPsec) error {
 		out.PSK = p.PSK
 	default:
 		return errors.New("ipsec.auth must be certificate or psk")
+	}
+
+	return nil
+}
+
+func checkTrustAnchors(cas []*x509.Certificate, segwID string) error {
+	direct := 0
+
+	for i, c := range cas {
+		switch {
+		case pki.SelfSigned(c) && pki.CarriesID(c, segwID):
+			direct++
+		case pki.SelfSigned(c) && !c.IsCA:
+			return fmt.Errorf("certificate %d (%s) is a self-signed SeGW certificate that does not carry ipsec.segw.id %q",
+				i+1, c.Subject, segwID)
+		}
+	}
+
+	if direct > 0 && direct < len(cas) {
+		return errors.New("a self-signed SeGW certificate cannot be combined with CA certificates")
 	}
 
 	return nil

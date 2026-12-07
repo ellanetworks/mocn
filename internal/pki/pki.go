@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto"
 	"crypto/ecdsa"
-	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
@@ -29,7 +28,6 @@ const (
 	maxChainLength = 8
 	minRSABits     = 2048
 	minRSAExponent = 65537
-	minECBits      = 256
 	longRSABits    = 3072
 )
 
@@ -177,8 +175,8 @@ func Check(chain []*x509.Certificate, key crypto.PublicKey, now time.Time) error
 			return invalid("%s expired on %s", what, c.NotAfter.UTC().Format(time.RFC3339))
 		}
 
-		if weakSignature(c.SignatureAlgorithm) {
-			return invalid("%s is signed with %s: MD2, MD5 and SHA-1 are not allowed", what, c.SignatureAlgorithm)
+		if !supportedSignature(c.SignatureAlgorithm) {
+			return invalid("%s is signed with %s: %s is needed", what, c.SignatureAlgorithm, supportedSignatures)
 		}
 
 		if err := checkPublicKey(what, c.PublicKey); err != nil {
@@ -231,8 +229,8 @@ func CheckTrust(cas []*x509.Certificate, now time.Time) error {
 			return invalid("%s expired on %s", what, c.NotAfter.UTC().Format(time.RFC3339))
 		case c.Version != 3:
 			return invalid("%s is a version %d certificate: version 3 is needed", what, c.Version)
-		case weakSignature(c.SignatureAlgorithm):
-			return invalid("%s is signed with %s: MD2, MD5 and SHA-1 are not allowed", what, c.SignatureAlgorithm)
+		case !supportedSignature(c.SignatureAlgorithm):
+			return invalid("%s is signed with %s: %s is needed", what, c.SignatureAlgorithm, supportedSignatures)
 		}
 
 		if err := checkPublicKey(what, c.PublicKey); err != nil {
@@ -271,16 +269,16 @@ func securityBits(key crypto.PublicKey) int {
 		}
 	case *ecdsa.PublicKey:
 		return k.Curve.Params().BitSize / 2
-	case ed25519.PublicKey:
-		return 128
 	default:
 		return 0
 	}
 }
 
-func weakSignature(alg x509.SignatureAlgorithm) bool {
+const supportedSignatures = "ECDSA or RSA with SHA-256 or SHA-384, or RSA-PSS with SHA-256"
+
+func supportedSignature(alg x509.SignatureAlgorithm) bool {
 	switch alg {
-	case x509.MD2WithRSA, x509.MD5WithRSA, x509.SHA1WithRSA, x509.DSAWithSHA1, x509.ECDSAWithSHA1:
+	case x509.ECDSAWithSHA256, x509.ECDSAWithSHA384, x509.SHA256WithRSA, x509.SHA384WithRSA, x509.SHA256WithRSAPSS:
 		return true
 	default:
 		return false
@@ -299,12 +297,11 @@ func checkPublicKey(what string, key crypto.PublicKey) error {
 			return invalid("%s has an RSA public exponent of %d, at least %d is needed", what, k.E, minRSAExponent)
 		}
 	case *ecdsa.PublicKey:
-		if bits := k.Curve.Params().BitSize; bits < minECBits {
-			return invalid("%s has a %d-bit elliptic curve key, at least %d bits are needed", what, bits, minECBits)
+		if c := k.Curve.Params().Name; c != "P-256" && c != "P-384" {
+			return invalid("%s has a %s elliptic curve key: P-256 or P-384 is needed", what, c)
 		}
-	case ed25519.PublicKey:
 	default:
-		return invalid("%s has a %T key: RSA, ECDSA or Ed25519 is needed", what, key)
+		return invalid("%s has a %T key: RSA or ECDSA is needed", what, key)
 	}
 
 	return nil

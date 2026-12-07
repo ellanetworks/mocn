@@ -3,6 +3,8 @@ package api_test
 import (
 	"context"
 	"crypto/x509"
+	"crypto/x509/pkix"
+	"math/big"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -186,6 +188,13 @@ func TestOperatorIPsecValidation(t *testing.T) {
 	ca := newTestCA(t)
 	operatorCA := pki.EncodeChain([]*x509.Certificate{ca.cert})
 
+	segwKey := newECKey(t)
+	segwTmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(9), Subject: pkix.Name{CommonName: "segw.example"}, DNSNames: []string{"segw.example"},
+		NotBefore: testNow.Add(-time.Hour), NotAfter: testNow.AddDate(1, 0, 0), KeyUsage: x509.KeyUsageDigitalSignature,
+	}
+	segwSelf := sign(t, segwTmpl, segwTmpl, segwKey.Public(), segwKey)
+
 	with := func(changes map[string]any) map[string]any {
 		p := pskIPsec("192.0.2.10", "10.45.0.0/16")
 
@@ -198,6 +207,13 @@ func TestOperatorIPsecValidation(t *testing.T) {
 		}
 
 		return p
+	}
+
+	certAuth := func(id string, cas ...*x509.Certificate) map[string]any {
+		return with(map[string]any{
+			"auth": "certificate", "psk": nil, "operator_ca": pki.EncodeChain(cas),
+			"segw": map[string]string{"address": "203.0.113.1", "id": id},
+		})
 	}
 
 	for name, tc := range map[string]struct {
@@ -217,15 +233,23 @@ func TestOperatorIPsecValidation(t *testing.T) {
 		"cert without id":   {with(map[string]any{"auth": "certificate", "psk": nil}), "ipsec.segw.id is required with auth certificate"},
 		"no operator ca":    {with(map[string]any{"auth": "certificate", "psk": nil, "segw": map[string]string{"address": "203.0.113.1", "id": "segw.example"}}), "ipsec.operator_ca is required with auth certificate"},
 		"bad operator ca":   {with(map[string]any{"auth": "certificate", "psk": nil, "operator_ca": "x", "segw": map[string]string{"address": "203.0.113.1", "id": "segw.example"}}), "ipsec.operator_ca: the certificate chain holds text that is not PEM"},
-		"no inner":          {with(map[string]any{"inner_addresses": []string{}}), "ipsec.inner_addresses must hold one IPv4 address, one IPv6 address, or one of each"},
-		"two ipv4 inner":    {with(map[string]any{"inner_addresses": []string{"192.0.2.10", "192.0.2.11"}}), "ipsec.inner_addresses must hold one IPv4 address, one IPv6 address, or one of each"},
-		"bad inner":         {with(map[string]any{"inner_addresses": []string{"x"}}), `ipsec.inner_addresses: "x" is not an IP address`},
-		"no networks":       {with(map[string]any{"operator_networks": []string{}}), "ipsec.operator_networks must hold 1 to 16 networks"},
-		"host bits":         {with(map[string]any{"operator_networks": []string{"10.45.0.1/16"}}), "ipsec.operator_networks: 10.45.0.1/16 has host bits set; use 10.45.0.0/16"},
-		"family":            {with(map[string]any{"operator_networks": []string{"10.45.0.0/16", "2001:db8::/32"}}), "ipsec.operator_networks: 2001:db8::/32 needs an inner address of the same IP version"},
-		"overlap":           {with(map[string]any{"operator_networks": []string{"10.45.0.0/16", "10.45.1.0/24"}}), "ipsec.operator_networks: 10.45.1.0/24 overlaps 10.45.0.0/16"},
-		"segw in networks":  {with(map[string]any{"segw": map[string]string{"address": "10.45.9.9"}}), "ipsec.segw.address: 10.45.9.9 is in ipsec.operator_networks, so IKE would be sent into the tunnel"},
-		"mme outside":       {with(map[string]any{"operator_networks": []string{"10.46.0.0/16"}}), "mmes: 10.45.0.1 is not in ipsec.operator_networks"},
+		"self-signed without the segw id": {
+			certAuth("other.example", segwSelf),
+			`ipsec.operator_ca: certificate 1 (CN=segw.example) is a self-signed SeGW certificate that does not carry ipsec.segw.id "other.example"`,
+		},
+		"self-signed with a ca": {
+			certAuth("segw.example", segwSelf, ca.cert),
+			"ipsec.operator_ca: a self-signed SeGW certificate cannot be combined with CA certificates",
+		},
+		"no inner":         {with(map[string]any{"inner_addresses": []string{}}), "ipsec.inner_addresses must hold one IPv4 address, one IPv6 address, or one of each"},
+		"two ipv4 inner":   {with(map[string]any{"inner_addresses": []string{"192.0.2.10", "192.0.2.11"}}), "ipsec.inner_addresses must hold one IPv4 address, one IPv6 address, or one of each"},
+		"bad inner":        {with(map[string]any{"inner_addresses": []string{"x"}}), `ipsec.inner_addresses: "x" is not an IP address`},
+		"no networks":      {with(map[string]any{"operator_networks": []string{}}), "ipsec.operator_networks must hold 1 to 16 networks"},
+		"host bits":        {with(map[string]any{"operator_networks": []string{"10.45.0.1/16"}}), "ipsec.operator_networks: 10.45.0.1/16 has host bits set; use 10.45.0.0/16"},
+		"family":           {with(map[string]any{"operator_networks": []string{"10.45.0.0/16", "2001:db8::/32"}}), "ipsec.operator_networks: 2001:db8::/32 needs an inner address of the same IP version"},
+		"overlap":          {with(map[string]any{"operator_networks": []string{"10.45.0.0/16", "10.45.1.0/24"}}), "ipsec.operator_networks: 10.45.1.0/24 overlaps 10.45.0.0/16"},
+		"segw in networks": {with(map[string]any{"segw": map[string]string{"address": "10.45.9.9"}}), "ipsec.segw.address: 10.45.9.9 is in ipsec.operator_networks, so IKE would be sent into the tunnel"},
+		"mme outside":      {with(map[string]any{"operator_networks": []string{"10.46.0.0/16"}}), "mmes: 10.45.0.1 is not in ipsec.operator_networks"},
 	} {
 		if code, _, msg := a.do(t, http.MethodPost, "/api/v1/operators",
 			ipsecOperator(t, "A", "01", "10.45.0.1", tc.ipsec)); code != http.StatusBadRequest || msg != tc.want {

@@ -3,6 +3,7 @@ package pki_test
 import (
 	"crypto"
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
@@ -169,8 +170,20 @@ func TestParsePrivateKey(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	p521, err := ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, ed, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	for name, text := range map[string]string{
 		"P-224":     pemKey(t, weak),
+		"P-521":     pemKey(t, p521),
+		"Ed25519":   pemKey(t, ed),
 		"encrypted": string(pem.EncodeToMemory(&pem.Block{Type: "ENCRYPTED PRIVATE KEY", Bytes: []byte{1}})),
 		"two keys":  pemKey(t, ec) + pemKey(t, ec),
 		"not a key": "key",
@@ -235,6 +248,19 @@ func TestCheck(t *testing.T) {
 	noCRL := segTemplate()
 	noCRL.CRLDistributionPoints = nil
 
+	sha512 := segTemplate()
+	sha512.SignatureAlgorithm = x509.ECDSAWithSHA512
+
+	p521, err := ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	edPub, edKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	for name, tc := range map[string]struct {
 		chain []*x509.Certificate
 		key   crypto.PublicKey
@@ -243,14 +269,17 @@ func TestCheck(t *testing.T) {
 		"another key":     {[]*x509.Certificate{leaf.cert}, newKey(t).Public(), "does not match the private key"},
 		"expired":         {[]*x509.Certificate{issue(t, expired, key, &ca).cert}, key.Public(), "expired on"},
 		"not yet valid":   {[]*x509.Certificate{issue(t, future, key, &ca).cert}, key.Public(), "is not valid before"},
-		"SHA-1":           {[]*x509.Certificate{issue(t, sha1, key, &ca).cert}, key.Public(), "SHA-1 are not allowed"},
+		"SHA-1":           {[]*x509.Certificate{issue(t, sha1, key, &ca).cert}, key.Public(), "is signed with ECDSA-SHA1"},
 		"wrong CA":        {[]*x509.Certificate{leaf.cert, other.cert}, key.Public(), "is not signed by certificate 2"},
 		"reversed":        {[]*x509.Certificate{ca.cert, leaf.cert}, ca.key.Public(), "is not signed by certificate 2"},
-		"RSA CA, SHA-1":   {[]*x509.Certificate{issue(t, &x509.Certificate{SignatureAlgorithm: x509.SHA1WithRSA}, key, &rsaCA).cert}, key.Public(), "SHA-1"},
+		"RSA CA, SHA-1":   {[]*x509.Certificate{issue(t, &x509.Certificate{SignatureAlgorithm: x509.SHA1WithRSA}, key, &rsaCA).cert}, key.Public(), "is signed with SHA1-RSA"},
 		"no key usage":    {[]*x509.Certificate{issue(t, noKeyUsage, key, &ca).cert}, key.Public(), "key usage must be critical"},
 		"encipherment":    {[]*x509.Certificate{issue(t, encipherment, key, &ca).cert}, key.Public(), "key usage must be critical"},
 		"no SAN":          {[]*x509.Certificate{issue(t, noSAN, key, &ca).cert}, key.Public(), "no subjectAltName"},
 		"no CRL":          {[]*x509.Certificate{issue(t, noCRL, key, &ca).cert}, key.Public(), "no CRL distribution point"},
+		"SHA-512":         {[]*x509.Certificate{issue(t, sha512, key, &ca).cert}, key.Public(), "is signed with ECDSA-SHA512"},
+		"P-521":           {[]*x509.Certificate{issue(t, segTemplate(), p521, &ca).cert}, p521.Public(), "P-521 elliptic curve key"},
+		"Ed25519":         {[]*x509.Certificate{issue(t, segTemplate(), edKey, &ca).cert}, edPub, "RSA or ECDSA is needed"},
 		"RSA CA, expired": {[]*x509.Certificate{leaf.cert, issue(t, &x509.Certificate{NotAfter: now.Add(-time.Minute), NotBefore: now.AddDate(-1, 0, 0), IsCA: true, BasicConstraintsValid: true}, ca.key, nil).cert}, key.Public(), "certificate 2 of the chain"},
 	} {
 		err := pki.Check(tc.chain, tc.key, now)
@@ -458,7 +487,22 @@ func TestCheckTrust(t *testing.T) {
 		t.Fatalf("CheckTrust = %v", err)
 	}
 
-	for name, c := range map[string]*x509.Certificate{"issued leaf": leaf.cert, "expired": expired.cert, "no keyCertSign": noCertSign.cert} {
+	sha512CA := issue(t, &x509.Certificate{
+		Subject: pkix.Name{CommonName: "CA"}, IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign,
+		SignatureAlgorithm: x509.ECDSAWithSHA512,
+	}, newKey(t), nil)
+
+	_, edKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	edSelf := issue(t, segTemplate(), edKey, nil)
+
+	for name, c := range map[string]*x509.Certificate{
+		"issued leaf": leaf.cert, "expired": expired.cert, "no keyCertSign": noCertSign.cert, "SHA-512": sha512CA.cert,
+		"Ed25519": edSelf.cert,
+	} {
 		if err := pki.CheckTrust([]*x509.Certificate{c}, now); !errors.Is(err, pki.ErrInvalid) {
 			t.Errorf("CheckTrust(%s) = %v, want ErrInvalid", name, err)
 		}

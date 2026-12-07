@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -14,6 +15,7 @@ import (
 )
 
 type fakeSA struct {
+	ikeID    int
 	remote   string
 	remoteID string
 	state    string
@@ -160,6 +162,10 @@ func (c *fakeClient) Call(_ context.Context, cmd string, in *vici.Message) (*vic
 
 		return reply("success", "yes"), nil
 	case "rekey":
+		if sa, ok := f.sas[in.Get("ike").(string)]; ok && in.Get("reauth") == "yes" {
+			sa.ikeID++
+		}
+
 		return reply("success", "yes"), nil
 	}
 
@@ -191,7 +197,7 @@ func (c *fakeClient) Stream(_ context.Context, cmd, _ string, in *vici.Message) 
 				state = "ESTABLISHED"
 			}
 
-			out = append(out, reply(name, reply("state", state, "remote-host", sa.remote,
+			out = append(out, reply(name, reply("uniqueid", strconv.Itoa(sa.ikeID), "state", state, "remote-host", sa.remote,
 				"remote-id", sa.remoteID, "child-sas", children)))
 		}
 

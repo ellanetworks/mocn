@@ -848,6 +848,40 @@ func TestReauthenticationAtExpiry(t *testing.T) {
 	}
 }
 
+func TestReauthenticationAfterPeerRenewal(t *testing.T) {
+	t.Parallel()
+
+	h, p := certificateHarness(t)
+	h.pass(t)
+	h.settle(t)
+
+	h.clock.advance(p.peer.NotAfter.Sub(start) + time.Second)
+
+	renewed := *p.peer
+	renewed.NotBefore, renewed.NotAfter = h.clock.Now().Add(-time.Minute), start.AddDate(2, 0, 0)
+
+	der, err := x509.CreateCertificate(rand.Reader, &renewed, p.ca, p.peer.PublicKey, p.caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	h.f.peerCerts = [][]byte{p.peer.Raw, der}
+	h.pass(t)
+	h.pass(t)
+
+	if s := h.status(t, 3); s.PeerCertificate == nil || !s.PeerCertificate.NotAfter.Equal(start.AddDate(2, 0, 0)) {
+		t.Fatalf("peer certificate after renewal = %+v", s.PeerCertificate)
+	}
+
+	h.f.takeCalls()
+	h.clock.advance(p.leaf.NotAfter.Sub(h.clock.Now()) + time.Second)
+	h.pass(t)
+
+	if calls := h.f.takeCalls(); !slices.Contains(calls, "rekey ike=mocn-3 reauth=yes") {
+		t.Fatalf("no reauthentication at the local certificate's expiry: %q", calls)
+	}
+}
+
 func TestChangeDuringAttempt(t *testing.T) {
 	t.Parallel()
 

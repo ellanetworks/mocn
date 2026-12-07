@@ -340,7 +340,7 @@ Creates an operator, and returns it as [Get an Operator](#get-an-operator) does.
 | `ipsec.segw.id`               | string  | With `certificate` | The SeGW's IKE identity: an FQDN, an IP address, or a DN with `CN`, `O`, `OU`, `C`, `ST`, `L` and `DC`, up to 255 characters. The SeGW's certificate must carry it. Default with `psk`: `ipsec.segw.address`. |
 | `ipsec.local_id`              | string  | No       | Ella MOCN's IKE identity, in the same forms as `ipsec.segw.id`. Default: from the installed certificate with `certificate`, Ella MOCN's outer address with `psk`. |
 | `ipsec.auth`                  | string  | Yes      | `certificate` or `psk`. |
-| `ipsec.operator_ca`           | string  | With `certificate` | PEM: the CA certificates that sign the SeGW's certificate, or the SeGW's self-signed certificate. Each is valid, version 3, signed with SHA-256 or stronger, with an RSA key of at least 2048 bits or an EC key of at least 256 bits. A CA certificate has basicConstraints CA and keyCertSign. |
+| `ipsec.operator_ca`           | string  | With `certificate` | PEM: the CA certificates that sign the SeGW's certificate, or the SeGW's self-signed certificate. |
 | `ipsec.psk`                   | string  | With `psk`, unless a key is stored | 16 to 256 characters. Absent or empty keeps the stored key. |
 | `ipsec.inner_addresses`       | array   | Yes      | One IPv4 address, one IPv6 address, or one of each, as agreed with the operator. Unicast, not unspecified, link-local or the IPv4 broadcast address. Used by no other operator, and in no other operator's `ipsec.operator_networks`. |
 | `ipsec.operator_networks`     | array   | Yes      | 1 to 16 networks, as CIDR prefixes without host bits set or as addresses for a single host, not `0.0.0.0/0` or `::/0`, each with an inner address of its IP version. They do not overlap each other, nor another operator's `ipsec.operator_networks`, `ipsec.inner_addresses` or IP `ipsec.segw.address`. Every address in `mmes` and `amfs` is in one of them. |
@@ -555,7 +555,7 @@ Installs the certificate Ella MOCN authenticates with to the operator's SeGW, an
 | Field               | Type   | Required | Description |
 | ------------------- | ------ | -------- | ----------- |
 | `certificate_chain` | string | Yes      | PEM, 1 to 8 certificates, the certificate first and each signed by the next. |
-| `private_key`       | string | No       | Unencrypted PEM key: PKCS#8, PKCS#1 or SEC 1. RSA of at least 2048 bits with a public exponent of at least 65537, ECDSA of at least 256 bits, or Ed25519. |
+| `private_key`       | string | No       | Unencrypted PEM key, RSA or ECDSA. |
 
 | `private_key` | Certificate's key                   | Result |
 | ------------- | ----------------------------------- | ------ |

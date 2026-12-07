@@ -3,7 +3,9 @@
 package ipsec
 
 import (
+	"cmp"
 	"context"
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -83,6 +85,7 @@ type integration struct {
 	ellaLog  *os.File
 	segw     client
 	segwKeys []string
+	segwESP  string
 	m        *Manager
 	mu       sync.Mutex
 	op       db.Operator
@@ -165,6 +168,19 @@ func TestIntegration(t *testing.T) {
 		e.update(func() { e.op.IPsec.SeGWAddress = segwAddr })
 		e.waitState(t, StateUp)
 	})
+
+	for _, esp := range []string{"aes128gmac-ecp256", "aes128-sha1-modp2048"} {
+		t.Run("a SeGW that accepts only "+esp, func(t *testing.T) {
+			e.segwESP = esp
+			defer func() { e.segwESP = "" }()
+
+			e.segwUse(t, e.issueSeGW(e.crlURL, false))
+			e.reset(t)
+
+			e.waitState(t, StateUp)
+			e.sctp(t, coreIPv4, innerIPv4)
+		})
+	}
 
 	t.Run("a self-signed SeGW certificate trusted directly", func(t *testing.T) {
 		key := newKey(t)
@@ -303,7 +319,7 @@ func newKey(t *testing.T) *ecdsa.PrivateKey {
 	return k
 }
 
-func create(t *testing.T, tmpl, parent *x509.Certificate, pub any, key *ecdsa.PrivateKey) *x509.Certificate {
+func create(t *testing.T, tmpl, parent *x509.Certificate, pub any, key crypto.Signer) *x509.Certificate {
 	t.Helper()
 
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, parent, pub, key)
@@ -513,7 +529,7 @@ func (e *integration) segwUse(t *testing.T, cert *x509.Certificate) {
 		"children", msg("net", msg(
 			"local_ts", []string{"10.45.0.0/16", "2001:db8:45::/48"},
 			"remote_ts", []string{innerIPv4 + "/32", innerIPv6 + "/128"},
-			"esp_proposals", []string{"aes128gcm16-ecp256"},
+			"esp_proposals", []string{cmp.Or(e.segwESP, "aes128gcm16-ecp256")},
 		)),
 	)
 

@@ -140,6 +140,7 @@ type tunnelState struct {
 	failures        int
 	lastError       string
 	reauthedFor     time.Time
+	peerFor         string
 	loggedProblem   string
 	status          Status
 }
@@ -445,6 +446,7 @@ func (m *Manager) offline(ctx context.Context) bool {
 }
 
 type saInfo struct {
+	ikeID       string
 	established bool
 	connecting  bool
 	remote      netip.Addr
@@ -923,6 +925,10 @@ func (m *Manager) established(ctx context.Context, c client, st *tunnelState, t 
 	}
 
 	peer := st.status.PeerCertificate
+	if st.peerFor != sa.ikeID {
+		peer = nil
+	}
+
 	if t.Auth == db.IPsecCertificate && peer == nil {
 		cert := peerCertificate(ctx, c, sa.remoteID)
 		if cert != nil && len(t.Pinned) == 0 && len(cert.CRLDistributionPoints) == 0 {
@@ -948,7 +954,7 @@ func (m *Manager) established(ctx context.Context, c client, st *tunnelState, t 
 
 	st.failures, st.retryAt, st.lastError = 0, time.Time{}, ""
 	st.set(now, StateUp, sa.remote, "", "")
-	st.status.PeerCertificate = peer
+	st.status.PeerCertificate, st.peerFor = peer, sa.ikeID
 
 	return nil
 }
@@ -1323,6 +1329,7 @@ func listSAs(ctx context.Context, c client) (map[string]*saInfo, error) {
 			if !info.established || sa.Get("state") == "ESTABLISHED" {
 				info.remote, _ = netip.ParseAddr(remote)
 				info.remoteID, _ = sa.Get("remote-id").(string)
+				info.ikeID, _ = sa.Get("uniqueid").(string)
 			}
 
 			info.established = true
