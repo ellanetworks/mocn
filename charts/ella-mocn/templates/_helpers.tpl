@@ -59,7 +59,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 
 {{- define "ella-mocn.openshiftSCC" -}}
 {{- $mode := toString .Values.openshift.securityContextConstraints.create }}
-{{- if or (eq $mode "true") (and (eq $mode "auto") (include "ella-mocn.openshift" .) (or .Values.userPlane.enabled .Values.ipsec.enabled)) }}true{{ end }}
+{{- if or (eq $mode "true") (and (eq $mode "auto") (include "ella-mocn.openshift" .)) }}true{{ end }}
 {{- end }}
 
 {{- define "ella-mocn.assignedIDs" -}}

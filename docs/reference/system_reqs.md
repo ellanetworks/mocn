@@ -12,7 +12,7 @@ Ella MOCN runs on any Linux distribution, on amd64 and arm64.
 | **CPU** | 2 cores, amd64 or arm64 | 4 cores, amd64 or arm64 |
 | **Memory** | 1 GB RAM | 2 GB RAM |
 | **Disk** | 10 GB | 10 GB |
-| **Capabilities** | `CAP_BPF`, `CAP_PERFMON`, `CAP_NET_ADMIN` and `CAP_NET_RAW` (if user-plane aggregation is enabled) | `CAP_BPF`, `CAP_PERFMON`, `CAP_NET_ADMIN` and `CAP_NET_RAW` (if user-plane aggregation is enabled) |
+| **Capabilities** | `CAP_NET_ADMIN` and `CAP_NET_BIND_SERVICE`, plus `CAP_BPF`, `CAP_PERFMON` and `CAP_NET_RAW` with user-plane aggregation | `CAP_NET_ADMIN` and `CAP_NET_BIND_SERVICE`, plus `CAP_BPF`, `CAP_PERFMON` and `CAP_NET_RAW` with user-plane aggregation |
 
 ## Kubernetes
 
@@ -24,7 +24,6 @@ Ella MOCN should work on most Kubernetes distributions. It has been validated on
 | **Kubernetes** | 1.30 or later, with SCTP Services |
 | **RAN network** | Radios reach Ella MOCN's S1 and NG ports, either through an SCTP `LoadBalancer` or `NodePort` Service, or at the pod's address on a [Multus](https://github.com/k8snetworkplumbingwg/multus-cni) network. On a Multus network, the Helm chart uses the `macvlan` and `static` [CNI plugins](https://github.com/containernetworking/plugins). |
 | **User-plane aggregation** | A Multus network, with the `tuning` CNI plugin allowed to set `net.ipv4.ip_forward` and `net.ipv6.conf.all.forwarding` |
-| **Pod Security** | `restricted`, or `privileged` with user-plane aggregation or IPsec |
-| **Capabilities** | None, or `BPF`, `PERFMON`, `NET_ADMIN` and `NET_RAW` with user-plane aggregation |
-| **IPsec** | `NET_ADMIN` and `NET_BIND_SERVICE` for the strongSwan sidecar; amd64 nodes |
+| **Pod Security** | `privileged` |
+| **Capabilities** | `NET_ADMIN`, `NET_BIND_SERVICE` and `DAC_OVERRIDE`, plus `BPF`, `PERFMON` and `NET_RAW` with user-plane aggregation |
 | **Storage** | A default StorageClass with `ReadWriteOnce` volumes |

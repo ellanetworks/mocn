@@ -22,22 +22,13 @@ apps:
     install-mode: disable
     command: bin/mocn --config $SNAP_COMMON/mocn.yaml
     restart-condition: on-failure
-    plugs:
-      - network
-      - network-bind
-      - network-control
-      - mount-observe
-  charon:
-    daemon: simple
-    install-mode: disable
-    command: bin/run-charon
-    restart-condition: on-failure
     environment:
       STRONGSWAN_CONF: $SNAP/etc/strongswan.conf
     plugs:
       - network
       - network-bind
       - network-control
+      - mount-observe
 
 layout:
   /usr/lib/ipsec:

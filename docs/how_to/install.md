@@ -12,6 +12,7 @@ Choose one of the installation methods below.
 
     ```shell
     sudo snap install ella-mocn
+    sudo snap connect ella-mocn:network-control
     ```
 
     Configure Ella MOCN:
@@ -27,6 +28,8 @@ Choose one of the installation methods below.
     ```
 
 === "Binary"
+
+    The binary does not include IPsec to operators. To connect operators over IPsec, use the snap, Docker or Kubernetes.
 
     Download and extract Ella MOCN (replace `amd64` with `arm64` on arm64 hosts):
 
@@ -48,6 +51,8 @@ Choose one of the installation methods below.
     ```
 
 === "Source"
+
+    A build from source does not include IPsec to operators. To connect operators over IPsec, use the snap, Docker or Kubernetes.
 
     Install the required dependencies:
 
@@ -127,6 +132,7 @@ Choose one of the installation methods below.
         entrypoint: /bin/mocn --config /mocn.yaml
         restart: unless-stopped
         network_mode: host
+        cap_add: [NET_ADMIN]
         volumes:
           - ella-mocn-data:/data
 
@@ -161,10 +167,17 @@ Choose one of the installation methods below.
         type: LoadBalancer
     ```
 
+    Create the namespace, with the `privileged` Pod Security level:
+
+    ```shell
+    kubectl create namespace ella
+    kubectl label namespace ella pod-security.kubernetes.io/enforce=privileged
+    ```
+
     Deploy Ella MOCN:
 
     ```shell
-    helm install ella-mocn oci://ghcr.io/ellanetworks/charts/ella-mocn --namespace ella --create-namespace -f values.yaml
+    helm install ella-mocn oci://ghcr.io/ellanetworks/charts/ella-mocn --namespace ella -f values.yaml
     ```
 
     Open the UI and API on your machine:

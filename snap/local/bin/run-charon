@@ -1,4 +1,0 @@
-#!/bin/sh -e
-
-mkdir -p /run/snap.ella-mocn
-exec "$SNAP/usr/lib/ipsec/charon"

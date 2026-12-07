@@ -85,16 +85,6 @@ jobs:
         run: |
           curl -fsS http://127.0.0.1:5030/ | grep -q '<div id="root"></div>'
 
-      - name: Start charon
-        run: |
-          sudo snap start ella-mocn.charon
-          for _ in $(seq 30); do
-            sudo test -S /run/snap.ella-mocn/charon.vici && exit 0
-            sleep 1
-          done
-          echo "::error::charon did not create its socket"
-          exit 1
-
       - name: Assert Ella MOCN drives charon
         run: |
           api() { curl -fsS --max-time 10 ${token:+-H "Authorization: Bearer ${token}"} "http://127.0.0.1:5030/api/v1$1" "${@:2}"; }
@@ -150,4 +140,3 @@ jobs:
         if: always()
         run: |
           sudo snap logs ella-mocn.mocnd -n all || true
-          sudo snap logs ella-mocn.charon -n all || true

@@ -17,7 +17,7 @@ finish() {
 	if [ "$rc" -ne 0 ]; then
 		mkdir -p "$artifacts"
 		docker compose ps -a || true
-		for svc in mocn charon segw ella-core router open5gs-b open5gs-5g-b srsenb srsue srsenb-b srsue-b gnb srsue-5g gnb-b srsue-5g-b gnb-c srsue-5g-c; do
+		for svc in mocn segw ella-core router open5gs-b open5gs-5g-b srsenb srsue srsenb-b srsue-b gnb srsue-5g gnb-b srsue-5g-b gnb-c srsue-5g-c; do
 			docker compose logs --no-color "$svc" >"$artifacts/$svc.log" 2>&1 || true
 		done
 		docker compose cp open5gs-b:/var/log/open5gs "$artifacts/open5gs-b" >/dev/null 2>&1 || true
@@ -57,7 +57,7 @@ compile=$!
 
 docker compose build mocn
 wait "$pull"
-docker compose up -d --wait mocn charon segw ella-core router open5gs-b open5gs-5g-b
+docker compose up -d --wait mocn segw ella-core router open5gs-b open5gs-5g-b
 docker compose exec -d mocn tcpdump -i any -U -w /data/sctp.pcap sctp
 
 wait "$compile"

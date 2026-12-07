@@ -137,7 +137,7 @@ services:
       net.ipv6.conf.all.forwarding: 1
     volumes:
       - ./mocn/mocn.yaml:/mocn.yaml:ro
-      - charon-run:/run/charon
+      - ./.pki:/pki:ro
     tmpfs:
       - /data
     ports:
@@ -151,17 +151,6 @@ services:
         ipv4_address: 10.90.4.30
       transport:
         ipv4_address: 10.90.5.30
-
-  charon:
-    image: ella-mocn-e2e/mocn
-    restart: unless-stopped
-    depends_on: [mocn]
-    entrypoint: ["/usr/lib/ipsec/charon"]
-    cap_add: [NET_ADMIN]
-    network_mode: service:mocn
-    volumes:
-      - charon-run:/run/charon
-      - ./.pki:/pki:ro
 
   segw:
     image: ella-mocn-e2e/mocn
@@ -432,6 +421,3 @@ networks:
     ipam:
       config:
         - subnet: 10.90.5.0/24
-
-volumes:
-  charon-run:

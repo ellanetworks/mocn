@@ -12,7 +12,7 @@ A neutral host often reaches an operator's core over a network the operator does
 
 Ella MOCN keeps one IPsec tunnel per operator, to that operator's SeGW. Inside the tunnel, Ella MOCN uses addresses the operator gives it, and the tunnel reaches the operator's networks: its MMEs and AMFs, and, with [user-plane aggregation](user_plane_aggregation_with_ebpf.md), its S-GWs and UPFs.
 
-Ella MOCN manages the tunnels itself. You enter each operator's settings, and Ella MOCN brings the tunnel up, routes the operator's networks through it, retries when the SeGW does not answer, and shows the tunnel's state. The key exchange is done by charon, strongSwan's IKE daemon, which runs next to Ella MOCN. Ella MOCN tells it what to do, so there is no strongSwan configuration to write.
+Ella MOCN manages the tunnels itself. You enter each operator's settings, and Ella MOCN brings the tunnel up, routes the operator's networks through it, retries when the SeGW does not answer, and shows the tunnel's state. Ella MOCN includes charon, strongSwan's IKE daemon, and runs it itself for the key exchange. There is nothing to install, start or configure: IPsec is ready as soon as Ella MOCN runs, and each operator uses it or not.
 
 ## Certificates
 

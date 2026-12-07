@@ -173,17 +173,6 @@
       },
       "description": "User-plane aggregation."
     },
-    "ipsec": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "enabled": {
-          "type": "boolean",
-          "description": "Run charon, the IKE daemon of Ella MOCN's managed IPsec tunnels to the operators, as a sidecar from the Ella MOCN image."
-        }
-      },
-      "description": "IPsec to the operators."
-    },
     "config": {
       "type": "object",
       "description": "Ella MOCN configuration file content, merged over the settings the chart manages."
@@ -330,7 +319,7 @@
                 true,
                 false
               ],
-              "description": "auto creates it on OpenShift with userPlane.enabled or ipsec.enabled."
+              "description": "auto creates it on OpenShift."
             }
           },
           "description": "SecurityContextConstraints that grants the pod its security context."

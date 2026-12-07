@@ -138,6 +138,8 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		Socket: ipsec.DefaultSocket(), Operators: database.ListOperators, Logger: cfg.Logger,
 	})
 
+	charon := ipsec.Charon{Path: ipsec.CharonPath, Socket: ipsec.DefaultSocket(), Logger: cfg.Logger}
+
 	gatewayCtx, stopGateways := context.WithCancel(ctx)
 	defer stopGateways()
 
@@ -146,6 +148,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	gateways.Go(func() { s1Gateway.Run(gatewayCtx) })
 	gateways.Go(func() { ngGateway.Run(gatewayCtx) })
 	gateways.Go(func() { tunnels.Run(gatewayCtx) })
+	gateways.Go(func() { charon.Run(gatewayCtx) })
 
 	defer func() {
 		stopGateways()

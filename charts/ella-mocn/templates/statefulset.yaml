@@ -49,42 +49,13 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       securityContext:
-        {{- if or .Values.userPlane.enabled .Values.ipsec.enabled }}
         runAsUser: 0
         runAsGroup: 0
-        {{- else }}
-        runAsNonRoot: true
-        {{- if not (include "ella-mocn.assignedIDs" .) }}
-        runAsUser: 65532
-        runAsGroup: 65532
-        {{- end }}
-        {{- end }}
         {{- if not (include "ella-mocn.assignedIDs" .) }}
         fsGroup: 65532
         {{- end }}
         seccompProfile:
           type: RuntimeDefault
-      {{- if .Values.ipsec.enabled }}
-      initContainers:
-        - name: charon
-          image: {{ include "ella-mocn.image" . }}
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
-          restartPolicy: Always
-          command: ["/usr/lib/ipsec/charon"]
-          terminationMessagePolicy: FallbackToLogsOnError
-          securityContext:
-            runAsNonRoot: false
-            runAsUser: 0
-            runAsGroup: 0
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop: ["ALL"]
-              add: ["NET_ADMIN", "NET_BIND_SERVICE"]
-          volumeMounts:
-            - name: charon-run
-              mountPath: /run/charon
-      {{- end }}
       containers:
         - name: mocn
           image: {{ include "ella-mocn.image" . }}
@@ -105,9 +76,9 @@ spec:
             capabilities:
               drop: ["ALL"]
               {{- if .Values.userPlane.enabled }}
-              add: ["BPF", "PERFMON", "NET_ADMIN", "NET_RAW", "DAC_OVERRIDE"]
-              {{- else if .Values.ipsec.enabled }}
-              add: ["NET_ADMIN", "DAC_OVERRIDE"]
+              add: ["NET_ADMIN", "NET_BIND_SERVICE", "DAC_OVERRIDE", "BPF", "PERFMON", "NET_RAW"]
+              {{- else }}
+              add: ["NET_ADMIN", "NET_BIND_SERVICE", "DAC_OVERRIDE"]
               {{- end }}
           {{- with .Values.resources }}
           resources:
@@ -168,10 +139,8 @@ spec:
               mountPath: /data
             - name: tmp
               mountPath: /tmp
-            {{- if .Values.ipsec.enabled }}
             - name: charon-run
               mountPath: /run/charon
-            {{- end }}
       volumes:
         {{- if .Values.api.tls.secretName }}
         - name: api-tls
@@ -183,11 +152,9 @@ spec:
             name: {{ include "ella-mocn.fullname" . }}
         - name: tmp
           emptyDir: {}
-        {{- if .Values.ipsec.enabled }}
         - name: charon-run
           emptyDir:
             medium: Memory
-        {{- end }}
   volumeClaimTemplates:
     - metadata:
         name: data

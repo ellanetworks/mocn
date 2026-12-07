@@ -4,7 +4,7 @@
 
 ## Prerequisites
 
-The cluster must meet the [Kubernetes requirements](https://docs.ellanetworks.com/mocn/reference/system_reqs/#kubernetes).
+The cluster must meet the [Kubernetes requirements](https://docs.ellanetworks.com/mocn/reference/system_reqs/#kubernetes). The pod runs as root with the `NET_ADMIN`, `NET_BIND_SERVICE` and `DAC_OVERRIDE` capabilities, for its IPsec tunnels to the operators, which needs the `privileged` Pod Security level.
 
 ## Install
 
@@ -57,8 +57,7 @@ See [Install](https://docs.ellanetworks.com/mocn/how_to/install/).
 | `ran.service.s1NodePort` | | Node port of S1, when `ran.service.type` is `NodePort` or `LoadBalancer`. |
 | `ran.service.ngNodePort` | | Node port of NG, when `ran.service.type` is `NodePort` or `LoadBalancer`. |
 | `ran.service.annotations` | `{}` | Annotations of the S1 and NG Service. |
-| `userPlane.enabled` | `false` | Enable [user-plane aggregation](https://docs.ellanetworks.com/mocn/how_to/enable_user_plane_aggregation/) on `ran.address`. Requires `ran.address`. The pod runs as root with the `BPF`, `PERFMON`, `NET_ADMIN`, `NET_RAW` and `DAC_OVERRIDE` capabilities, which needs the `privileged` Pod Security level. |
-| `ipsec.enabled` | `false` | Run charon, from the Ella MOCN image, as a sidecar for [IPsec to the operators](https://docs.ellanetworks.com/mocn/how_to/connect_an_operator/#connect-over-ipsec). The pod runs as root, Ella MOCN gets `NET_ADMIN` and `DAC_OVERRIDE`, and charon gets `NET_ADMIN` and `NET_BIND_SERVICE`, which needs the `privileged` Pod Security level. |
+| `userPlane.enabled` | `false` | Enable [user-plane aggregation](https://docs.ellanetworks.com/mocn/how_to/enable_user_plane_aggregation/) on `ran.address`. Requires `ran.address`. The pod also gets the `BPF`, `PERFMON` and `NET_RAW` capabilities. |
 | `config` | `logging.level: info` | [Configuration file](https://docs.ellanetworks.com/mocn/reference/config_file/) content, merged over the database, API and signalling settings that the chart sets. |
 | `image.repository` | `ghcr.io/ellanetworks/ella-mocn` | Image repository. |
 | `image.tag` | chart `appVersion` | Image tag. |
@@ -82,7 +81,7 @@ See [Install](https://docs.ellanetworks.com/mocn/how_to/install/).
 | `serviceAccount.create` | `true` | Create a service account. |
 | `serviceAccount.name` | `<release>` | Service account name. |
 | `serviceAccount.annotations` | `{}` | Service account annotations. |
-| `openshift.securityContextConstraints.create` | `auto` | Create a SecurityContextConstraints that grants the pod its security context. `auto` creates it on OpenShift with `userPlane.enabled` or `ipsec.enabled`. |
+| `openshift.securityContextConstraints.create` | `auto` | Create a SecurityContextConstraints that grants the pod its security context. `auto` creates it on OpenShift. |
 | `seLinuxOptions` | `type: spc_t` on OpenShift with `userPlane.enabled` | SELinux options of the Ella MOCN container. Loading eBPF programs on an SELinux-enforcing node needs a type such as `spc_t`. |
 | `serviceMonitor.enabled` | `false` | Create a Prometheus Operator ServiceMonitor for `/api/v1/metrics`. |
 | `serviceMonitor.interval` | `30s` | Scrape interval. |

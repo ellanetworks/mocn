@@ -16,12 +16,6 @@ services:
     command: mocn --config /mocn.yaml
     startup: enabled
     on-failure: restart
-  charon:
-    override: replace
-    summary: strongSwan IKE daemon for Ella MOCN's IPsec tunnels to operators.
-    command: /usr/lib/ipsec/charon
-    startup: disabled
-    on-failure: restart
 
 parts:
   mocn:

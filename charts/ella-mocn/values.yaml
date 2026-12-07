@@ -28,9 +28,6 @@ ran:
 userPlane:
   enabled: false
 
-ipsec:
-  enabled: false
-
 config:
   logging:
     level: info
