@@ -73,18 +73,18 @@ This path replaces the OIDC settings.
 
 | Field                      | Type    | Required           | Description |
 | -------------------------- | ------- | ------------------ | ----------- |
-| `enabled`                  | boolean | Yes                | `true` is refused unless the discovery document of `issuer` can be fetched. |
-| `external_url`             | string  | When enabled       | https URL with no path. |
-| `issuer`                   | string  | When enabled       | https URL with no query or fragment. |
-| `client_id`                | string  | When enabled       | At most 255 characters. |
-| `client_secret`            | string  | When enabled       | At most 255 characters. Empty keeps the stored secret, unless `issuer` or `client_id` changes. |
-| `display_name`             | string  | When enabled       | At most 64 characters. |
-| `scopes`                   | array   | Yes                | At most 20. Includes `openid` and `email`. |
-| `session_lifetime_seconds` | int     | Yes                | `300` to `2592000`. |
-| `trust_unverified_email`   | boolean | No                 | Default `false`. |
-| `ca_certificate`           | string  | No                 | PEM certificates. |
-| `groups_claim`             | string  | With `group_roles` | Claim name. |
-| `group_roles`              | array   | No                 | At most 100 `{group, role_id}` objects. Each group at most once. `role_id` is `1` to `3`. |
+| `enabled`                  | boolean | Yes                | Single sign-on is enabled. |
+| `external_url`             | string  | When enabled       | URL of Ella MOCN. |
+| `issuer`                   | string  | When enabled       | Issuer URL. |
+| `client_id`                | string  | When enabled       | Client ID. |
+| `client_secret`            | string  | When enabled       | Client secret. Empty keeps the stored secret. |
+| `display_name`             | string  | When enabled       | Name on the login button. |
+| `scopes`                   | array   | Yes                | Scopes. |
+| `session_lifetime_seconds` | int     | Yes                | Session lifetime, in seconds. |
+| `trust_unverified_email`   | boolean | No                 | Accept emails without `email_verified`. Default `false`. |
+| `ca_certificate`           | string  | No                 | PEM CA certificates of the identity provider. |
+| `groups_claim`             | string  | With `group_roles` | Claim holding the user's groups. |
+| `group_roles`              | array   | No                 | `group` to `role_id` mappings. See [Group Roles](#group-roles). |
 
 ### Group Roles
 

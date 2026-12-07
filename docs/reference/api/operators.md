@@ -35,18 +35,18 @@ This path returns the operators, sorted by name, with the state of their MMEs an
 | `amfs`                      | array   | AMFs. Empty when none. |
 | `amfs[].tnl_addresses`      | array   | Addresses of the AMF, reached over one SCTP association to port 38412. |
 | `amfs[].status`             | object  | State of the AMF. See [AMF Status](#amf-status). |
-| `user_plane.aggregation`    | boolean | Whether user traffic goes through Ella MOCN ([user-plane aggregation](../../explanation/user_plane_aggregation_with_ebpf.md)). Always `false` when `ran.user_plane.enabled` is `false` in the configuration file. |
+| `user_plane.aggregation`    | boolean | Whether the operator's user traffic goes through Ella MOCN ([user-plane aggregation](../../explanation/user_plane_aggregation_with_ebpf.md)). `false` when user-plane aggregation is disabled in the configuration file. |
 | `user_plane.status`         | object  | State of the operator's user plane. See [User-Plane Status](#user-plane-status). |
 | `ipsec`                     | object  | IPsec tunnel to the operator's security gateway (SeGW). Absent when the operator is not reached over IPsec. |
 | `ipsec.segw.address`        | string  | The SeGW's IP address or FQDN. |
 | `ipsec.segw.id`             | string  | The SeGW's IKE identity. Absent when it defaults to `ipsec.segw.address`. |
 | `ipsec.local_id`            | string  | Ella MOCN's IKE identity. Absent when it is the default. |
 | `ipsec.auth`                | string  | `certificate` or `psk`. |
-| `ipsec.operator_ca`         | string  | PEM certificates Ella MOCN trusts for the SeGW. Only with `certificate`. |
+| `ipsec.operator_ca`         | string  | The certificates Ella MOCN trusts for the SeGW. Only with `certificate`. |
 | `ipsec.psk_set`             | boolean | `true` when a pre-shared key is stored. |
 | `ipsec.inner_addresses`     | array   | Ella MOCN's addresses inside the tunnel, IPv4 first. |
 | `ipsec.operator_networks`   | array   | The operator's networks reached through the tunnel. |
-| `ipsec.certificate`         | object  | The certificate Ella MOCN authenticates with to the SeGW: `origin`, `subject`, `sans`, `not_after` and `warnings`, as in [Get the IPsec Certificate](#get-the-ipsec-certificate). Absent when none is installed. |
+| `ipsec.certificate`         | object  | The certificate Ella MOCN authenticates with, as in [Get the IPsec Certificate](#get-the-ipsec-certificate). Absent when none is installed. |
 | `ipsec.csr`                 | object  | The pending CSR: `subject` and `sans`. Absent when none is pending. |
 | `ipsec.status`              | object  | State of the tunnel. See [IPsec Status](#ipsec-status). Absent before the first connection attempt. |
 | `ue_connections`            | int     | UE-associated logical S1-connections and NG-connections across the operator's MMEs and AMFs. |
@@ -148,19 +148,19 @@ The state of an MME, learned from its S1 association and not stored.
 
 | Field                   | Type   | Description |
 | ----------------------- | ------ | ----------- |
-| `state`                 | string | `disconnected`: no SCTP association. `connected`: SCTP association up, S1 Setup not completed. `up`: S1 Setup succeeded. `setup_failed`: the MME answered S1 SETUP FAILURE. |
+| `state`                 | string | `disconnected`, `connected` (S1 Setup not completed), `up` or `setup_failed`. |
 | `since`                 | string | When the MME entered its current state. |
 | `primary_tnl_address`   | string | The MME address the SCTP association sends to. Absent without an association. |
-| `mme_name`              | string | MME Name from the S1 SETUP RESPONSE or MME CONFIGURATION UPDATE. Absent when the MME sent none. |
-| `served_gummeis`        | array  | Served GUMMEIs from the S1 SETUP RESPONSE or MME CONFIGURATION UPDATE. Absent before the S1 Setup. |
-| `served_gummeis[].served_plmns`     | array | Served PLMNs, each with `mcc` and `mnc`. |
-| `served_gummeis[].served_group_ids` | array | Served MME group IDs, `0` to `65535`. |
-| `served_gummeis[].served_mmecs`     | array | Served MME codes, `0` to `255`. |
-| `relative_mme_capacity` | int    | Relative MME Capacity, `0` to `255`. Absent before the S1 Setup. |
-| `overload`              | array  | The GUMMEIs of the MME with an ongoing overload action, from OVERLOAD START and OVERLOAD STOP. Only GUMMEIs of the operator's PLMNs are kept and relayed. Absent when none. Cleared when the S1 association is lost. |
-| `overload[].gummei`     | object | GUMMEI: `plmn`, `mme_group_id` (`0` to `65535`) and `mme_code` (`0` to `255`). |
-| `overload[].overload_action` | string | Overload Action from the last OVERLOAD START that applies to the GUMMEI: `reject_non_emergency_mo_dt`, `reject_rrc_cr_signalling`, `permit_emergency_sessions_and_mobile_terminated_services_only`, `permit_high_priority_sessions_and_mobile_terminated_services_only`, `reject_delay_tolerant_access`, `permit_high_priority_sessions_and_exception_reporting_and_mobile_terminated_services_only` or `not_accept_mo_data_or_delay_tolerant_access_from_cp_ciot`. |
-| `overload[].traffic_load_reduction_indication` | int | Traffic Load Reduction Indication from the same OVERLOAD START: the percentage of the traffic to reject, `1` to `99`. Absent when the MME did not include it. |
+| `mme_name`              | string | The MME's name. Absent when the MME sent none. |
+| `served_gummeis`        | array  | The GUMMEIs the MME serves. Absent before the S1 Setup. |
+| `served_gummeis[].served_plmns`     | array | Served PLMNs. |
+| `served_gummeis[].served_group_ids` | array | Served MME group IDs. |
+| `served_gummeis[].served_mmecs`     | array | Served MME codes. |
+| `relative_mme_capacity` | int    | The MME's relative capacity. Absent before the S1 Setup. |
+| `overload`              | array  | The MME's ongoing overload actions. Absent when none. |
+| `overload[].gummei`     | object | The GUMMEI under overload: `plmn`, `mme_group_id` and `mme_code`. |
+| `overload[].overload_action` | string | The overload action, such as `reject_non_emergency_mo_dt`. |
+| `overload[].traffic_load_reduction_indication` | int | The percentage of traffic to reject. Absent when the MME sent none. |
 | `ue_connections`        | int    | UE-associated logical S1-connections relayed to the MME. |
 
 ### User-Plane Status
@@ -169,10 +169,10 @@ The state of the operator's user plane, derived from the host's routes and not s
 
 | Field        | Type   | Description |
 | ------------ | ------ | ----------- |
-| `state`      | string | `ready`: Ella MOCN relays the operator's new sessions. `unavailable`: user-plane aggregation is on, but Ella MOCN refuses the operator's new sessions; UEs still register. `off`: user-plane aggregation is off for the operator. |
-| `reason`     | string | Why the user plane is unavailable. Absent otherwise. `not_connected`: no association with the operator's MMEs or AMFs. `no_route`: no route to an MME or AMF. `route_mismatch`: the route to an MME or AMF no longer leaves by the interface its association uses, or two of them use different interfaces or addresses. `no_address`: the route to an MME or AMF no longer has the association's address as its source. `interface_error`: Ella MOCN cannot attach to the interface. `too_many_operators`: more operators use user-plane aggregation than Ella MOCN supports. |
-| `interface`  | string | The interface the host routes the operator's MMEs and AMFs through. Absent without an association. |
-| `addresses`  | array  | Ella MOCN's addresses toward the operator, at most one IPv4 and one IPv6: the source addresses of its associations with the operator's MMEs and AMFs. |
+| `state`      | string | `ready`: Ella MOCN relays the operator's new sessions. `unavailable`: Ella MOCN refuses them. `off`: user-plane aggregation is off for the operator. |
+| `reason`     | string | Why the user plane is `unavailable`: `not_connected`, `no_route`, `route_mismatch`, `no_address`, `interface_error` or `too_many_operators`. |
+| `interface`  | string | The interface toward the operator's MMEs and AMFs. Absent without an association. |
+| `addresses`  | array  | Ella MOCN's addresses toward the operator. |
 | `since`      | string | When the user plane entered its current state. |
 
 ### IPsec Status
@@ -184,7 +184,7 @@ The state of the operator's IPsec tunnel.
 | `state`                        | string | `up`: the tunnel is established. `connecting`: Ella MOCN is connecting to the SeGW. `down`: the last attempt failed. `unavailable`: charon is not reachable. |
 | `segw_address`                 | string | The SeGW address of the tunnel or of the last attempt. Absent before the first attempt. |
 | `since`                        | string | When the tunnel entered its current state. |
-| `reason`                       | string | `no_answer`: no answer from the SeGW. `resolve_failed`: `segw.address` did not resolve. `auth_failed`: authentication failed. `certificate_invalid`: a certificate was rejected. `certificate_missing`: no certificate is installed. `proposal_rejected`: no common algorithms. `config_invalid`: the settings could not be applied. `other`: any other failure. Absent while `up` or `unavailable`. |
+| `reason`                       | string | Why the tunnel is down: `no_answer`, `resolve_failed`, `auth_failed`, `certificate_invalid`, `certificate_missing`, `proposal_rejected`, `config_invalid` or `other`. |
 | `error`                        | string | The last failure. Absent while `up`. |
 | `peer_certificate.subject`     | string | Subject of the certificate the SeGW authenticated with. Only with `certificate` while `up`. |
 | `peer_certificate.not_after`   | string | Its expiry. |
@@ -195,21 +195,21 @@ The state of an AMF, learned from its NG association and not stored.
 
 | Field                   | Type   | Description |
 | ----------------------- | ------ | ----------- |
-| `state`                 | string | `disconnected`: no SCTP association. `connected`: SCTP association up, NG Setup not completed. `up`: NG Setup succeeded. `setup_failed`: the AMF answered NG SETUP FAILURE. |
+| `state`                 | string | `disconnected`, `connected` (NG Setup not completed), `up` or `setup_failed`. |
 | `since`                 | string | When the AMF entered its current state. |
 | `primary_tnl_address`   | string | The AMF address the SCTP association sends to. Absent without an association. |
-| `amf_name`              | string | AMF Name from the NG SETUP RESPONSE or AMF CONFIGURATION UPDATE. Absent before the NG Setup. |
-| `served_guamis`         | array  | Served GUAMI List from the NG SETUP RESPONSE or AMF CONFIGURATION UPDATE, each with `plmn`, `amf_region_id` (`0` to `255`), `amf_set_id` (`0` to `1023`) and `amf_pointer` (`0` to `63`). Absent before the NG Setup. |
-| `plmn_support`          | array  | PLMN Support List from the NG SETUP RESPONSE or AMF CONFIGURATION UPDATE. Absent before the NG Setup. |
+| `amf_name`              | string | The AMF's name. Absent before the NG Setup. |
+| `served_guamis`         | array  | The GUAMIs the AMF serves, each with `plmn`, `amf_region_id`, `amf_set_id` and `amf_pointer`. Absent before the NG Setup. |
+| `plmn_support`          | array  | The PLMNs and slices the AMF supports. Absent before the NG Setup. |
 | `plmn_support[].plmn`   | object | PLMN, with `mcc` and `mnc`. |
-| `plmn_support[].snssais` | array | S-NSSAIs, each with `sst` (`0` to `255`) and `sd` (6 hex digits, absent when none). |
-| `relative_amf_capacity` | int    | Relative AMF Capacity, `0` to `255`. Absent before the NG Setup. |
-| `unavailable_guamis`    | array  | GUAMIs that an AMF STATUS INDICATION marked unavailable, in the format of `served_guamis`. Absent when none. Cleared by NG Setup and by an AMF CONFIGURATION UPDATE with a Served GUAMI List. |
-| `overload`              | array  | The ongoing overload actions of the AMF, from OVERLOAD START and OVERLOAD STOP. A GUAMI is in at most one item: a later OVERLOAD START replaces the earlier one for its GUAMIs. Absent when none. Cleared by NG Setup and the loss of the NG association. |
-| `overload[].guamis`     | array  | The GUAMIs of the operator's PLMNs in the GUAMI List of the OVERLOAD START, in the format of `served_guamis`. The served GUAMIs of the operator's PLMNs when the OVERLOAD START has no GUAMI List. |
-| `overload[].overload_action` | string | Overload Action of the AMF Overload Response: `reject_non_emergency_mo_dt`, `reject_rrc_cr_signalling`, `permit_emergency_sessions_and_mobile_terminated_services_only` or `permit_high_priority_sessions_and_mobile_terminated_services_only`. Absent when the AMF did not include it. |
-| `overload[].traffic_load_reduction_indication` | int | AMF Traffic Load Reduction Indication: the percentage of the traffic to reject, `1` to `99`. Absent when the AMF did not include it. |
-| `overload[].slices`     | array  | Overload Start NSSAI List: each with `snssais`, and `overload_action` (Slice Overload Response) and `traffic_load_reduction_indication` (Slice Traffic Load Reduction Indication) when the AMF included them. Absent when none. |
+| `plmn_support[].snssais` | array | S-NSSAIs, each with `sst` and `sd`. |
+| `relative_amf_capacity` | int    | The AMF's relative capacity. Absent before the NG Setup. |
+| `unavailable_guamis`    | array  | The GUAMIs the AMF reported unavailable. Absent when none. |
+| `overload`              | array  | The AMF's ongoing overload actions. Absent when none. |
+| `overload[].guamis`     | array  | The GUAMIs under overload. |
+| `overload[].overload_action` | string | The overload action, such as `reject_non_emergency_mo_dt`. Absent when the AMF sent none. |
+| `overload[].traffic_load_reduction_indication` | int | The percentage of traffic to reject. Absent when the AMF sent none. |
+| `overload[].slices`     | array  | Overload actions for specific slices, each with `snssais`, `overload_action` and `traffic_load_reduction_indication`. Absent when none. |
 | `ue_connections`        | int    | UE-associated logical NG-connections relayed to the AMF. |
 
 ## Get an Operator
@@ -232,7 +232,7 @@ The fields of [List Operators](#list-operators), plus:
 
 | Field                                      | Type   | Description |
 | ------------------------------------------ | ------ | ----------- |
-| `ue_connections_by_radio`                  | array  | UE-associated logical S1-connections and NG-connections of the operator, by radio. Lists every radio that broadcasts one of the operator's PLMNs, and every other radio with UE connections of the operator, sorted by name, or by `ref` for a radio without a name. |
+| `ue_connections_by_radio`                  | array  | The operator's UE connections, by radio. |
 | `ue_connections_by_radio[].ref`            | string | The radio's [`ref`](radios.md#list-radios). |
 | `ue_connections_by_radio[].type`           | string | The radio's `type`: `eNB` or `gNB`. |
 | `ue_connections_by_radio[].global_enb_id`  | object | The radio's `global_enb_id`. Absent when the radio has none. |
@@ -315,35 +315,35 @@ Creates an operator, and returns it as [Get an Operator](#get-an-operator) does.
 
 | Field                         | Type    | Required | Description |
 | ----------------------------- | ------- | -------- | ----------- |
-| `name`                        | string  | Yes      | 1 to 64 characters, after leading and trailing spaces are removed. Unique. |
-| `pws_operator`                | boolean | No       | Default `false`. At most one operator has `true`. Only an Admin can set it to `true`, or change it on an update. |
-| `plmns`                       | array   | Yes      | 1 to 12 PLMNs, each listed once, and owned by no other operator. Operators with MMEs have at most 32 PLMNs in total, and operators with AMFs at most 12. |
-| `plmns[].mcc`                 | string  | Yes      | 3 digits. |
-| `plmns[].mnc`                 | string  | Yes      | 2 or 3 digits. |
-| `global_enb_id`               | object  | No       | Absent for none. Required with `mmes`. |
-| `global_enb_id.plmn`          | object  | Yes      | One of `plmns`. |
+| `name`                        | string  | Yes      | Operator name. |
+| `pws_operator`                | boolean | No       | Whether the operator's core connects the common CBC, whose warnings (PWS) are broadcast to every cell. Default `false`. |
+| `plmns`                       | array   | Yes      | The operator's PLMNs. |
+| `plmns[].mcc`                 | string  | Yes      | MCC. |
+| `plmns[].mnc`                 | string  | Yes      | MNC. |
+| `global_enb_id`               | object  | With `mmes` | Global eNB ID that Ella MOCN uses towards the operator's MMEs. |
+| `global_enb_id.plmn`          | object  | Yes      | PLMN, one of `plmns`. |
 | `global_enb_id.enb_id_type`   | string  | Yes      | `macro`, `short_macro` or `long_macro`. |
-| `global_enb_id.enb_id`        | int     | Yes      | `0` to `1048575` for `macro`, `262143` for `short_macro`, `2097151` for `long_macro`. |
-| `global_gnb_id`               | object  | No       | Absent for none. Required with `amfs`. |
-| `global_gnb_id.plmn`          | object  | Yes      | One of `plmns`. |
-| `global_gnb_id.gnb_id`        | int     | Yes      | `0` to 2^`bit_length` - 1. |
-| `global_gnb_id.bit_length`    | int     | Yes      | `22` to `32`. |
+| `global_enb_id.enb_id`        | int     | Yes      | eNB ID. |
+| `global_gnb_id`               | object  | With `amfs` | Global gNB ID that Ella MOCN uses towards the operator's AMFs. |
+| `global_gnb_id.plmn`          | object  | Yes      | PLMN, one of `plmns`. |
+| `global_gnb_id.gnb_id`        | int     | Yes      | gNB ID. |
+| `global_gnb_id.bit_length`    | int     | Yes      | gNB ID length, in bits. |
 | `mmes`                        | array   | No       | MMEs. |
-| `mmes[].tnl_addresses`        | array   | Yes      | At least one IPv4 or IPv6 unicast address, without a zone, that is not unspecified, link-local or the IPv4 broadcast address. An address appears at most once across the operator's MMEs. Returned in canonical form. |
+| `mmes[].tnl_addresses`        | array   | Yes      | Addresses of the MME. |
 | `amfs`                        | array   | No       | AMFs. |
-| `amfs[].tnl_addresses`        | array   | Yes      | At least one IPv4 or IPv6 unicast address, without a zone, that is not unspecified, link-local or the IPv4 broadcast address. An address appears at most once across the operator's AMFs. Returned in canonical form. |
-| `user_plane`                  | object  | No       | Absent for the defaults. |
-| `user_plane.aggregation`      | boolean | No       | Default `true` when `ran.user_plane.enabled` is `true` in the configuration file, `false` otherwise. `true` gets `400` when it is `false`. |
-| `ipsec`                       | object  | No       | Absent for no IPsec. |
+| `amfs[].tnl_addresses`        | array   | Yes      | Addresses of the AMF. |
+| `user_plane`                  | object  | No       | User-plane settings. |
+| `user_plane.aggregation`      | boolean | No       | Whether the operator's user traffic goes through Ella MOCN. Default `true` when user-plane aggregation is enabled in the configuration file. |
+| `ipsec`                       | object  | No       | IPsec tunnel to the operator's SeGW. Absent for none. |
 | `ipsec.segw`                  | object  | Yes      | The operator's SeGW. |
-| `ipsec.segw.address`          | string  | Yes      | IP address or FQDN. An IP address is in none of the `ipsec.operator_networks` of any operator. |
-| `ipsec.segw.id`               | string  | With `certificate` | The SeGW's IKE identity: an FQDN, an IP address, or a DN with `CN`, `O`, `OU`, `C`, `ST`, `L` and `DC`, up to 255 characters. The SeGW's certificate must carry it. Default with `psk`: `ipsec.segw.address`. |
-| `ipsec.local_id`              | string  | No       | Ella MOCN's IKE identity, in the same forms as `ipsec.segw.id`. Default: from the installed certificate with `certificate`, Ella MOCN's outer address with `psk`. |
+| `ipsec.segw.address`          | string  | Yes      | The SeGW's IP address or FQDN. |
+| `ipsec.segw.id`               | string  | With `certificate` | The SeGW's IKE identity, carried by its certificate. Default with `psk`: `ipsec.segw.address`. |
+| `ipsec.local_id`              | string  | No       | Ella MOCN's IKE identity. Default: from the installed certificate, or Ella MOCN's address with `psk`. |
 | `ipsec.auth`                  | string  | Yes      | `certificate` or `psk`. |
-| `ipsec.operator_ca`           | string  | With `certificate` | PEM: the CA certificates that sign the SeGW's certificate, or the SeGW's self-signed certificate. |
-| `ipsec.psk`                   | string  | With `psk`, unless a key is stored | 16 to 256 characters. Absent or empty keeps the stored key. |
-| `ipsec.inner_addresses`       | array   | Yes      | One IPv4 address, one IPv6 address, or one of each, as agreed with the operator. Unicast, not unspecified, link-local or the IPv4 broadcast address. Used by no other operator, and in no other operator's `ipsec.operator_networks`. |
-| `ipsec.operator_networks`     | array   | Yes      | 1 to 16 networks, as CIDR prefixes without host bits set or as addresses for a single host, not `0.0.0.0/0` or `::/0`, each with an inner address of its IP version. They do not overlap each other, nor another operator's `ipsec.operator_networks`, `ipsec.inner_addresses` or IP `ipsec.segw.address`. Every address in `mmes` and `amfs` is in one of them. |
+| `ipsec.operator_ca`           | string  | With `certificate` | The certificates Ella MOCN trusts for the SeGW, in PEM: its CA certificates, or its self-signed certificate. |
+| `ipsec.psk`                   | string  | With `psk`, unless a key is stored | The pre-shared key. Absent keeps the stored key. |
+| `ipsec.inner_addresses`       | array   | Yes      | Ella MOCN's addresses inside the tunnel, as agreed with the operator. |
+| `ipsec.operator_networks`     | array   | Yes      | The operator's networks reached through the tunnel. They hold the `mmes` and `amfs` addresses. |
 
 The read-only fields of the responses, `mmes[].status`, `amfs[].status`, `user_plane.status`, `ipsec.status`, `ipsec.psk_set`, `ipsec.certificate`, `ipsec.csr`, `ue_connections` and `ue_connections_by_radio`, are ignored. Other unknown fields get `400`.
 
@@ -554,8 +554,8 @@ Installs the certificate Ella MOCN authenticates with to the operator's SeGW, an
 
 | Field               | Type   | Required | Description |
 | ------------------- | ------ | -------- | ----------- |
-| `certificate_chain` | string | Yes      | PEM, 1 to 8 certificates, the certificate first and each signed by the next. |
-| `private_key`       | string | No       | Unencrypted PEM key, RSA or ECDSA. |
+| `certificate_chain` | string | Yes      | The certificate, followed by its CA chain, in PEM. |
+| `private_key`       | string | No       | The certificate's private key, in PEM. |
 
 | `private_key` | Certificate's key                   | Result |
 | ------------- | ----------------------------------- | ------ |
@@ -576,8 +576,8 @@ Generates an ECDSA P-256 key and a CSR, and replaces any pending CSR.
 
 | Field     | Type   | Required | Description |
 | --------- | ------ | -------- | ----------- |
-| `subject` | string | Yes      | RFC 4514 DN with `CN`, `O`, `OU`, `C`, `ST`, `L` and `DC`, such as `CN=mocn.neutralhost.example,O=Neutral Host`. It has `CN`, and `O` or `DC`. `C` is 2 upper-case letters. `DC` is a DNS label. |
-| `sans`    | array  | Yes      | 1 to 16 DNS names or IP addresses. |
+| `subject` | string | Yes      | The certificate's subject DN, such as `CN=mocn.neutralhost.example,O=Neutral Host`. |
+| `sans`    | array  | Yes      | DNS names and IP addresses for the certificate's subjectAltName. |
 
 ### Response Fields
 

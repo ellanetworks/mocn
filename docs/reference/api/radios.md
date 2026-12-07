@@ -27,30 +27,30 @@ This path returns the radios, oldest association first.
 
 | Field                              | Type   | Description |
 | ---------------------------------- | ------ | ----------- |
-| `ref`                              | string | Radio identity, and the path segment that addresses it: `<type>:<mcc>-<mnc>:<id>`, as Ella Core names radios. See [Radio Ref](#radio-ref). Absent while the radio has no Global eNB ID or Global gNB ID, and in the `setup_failed` state. |
+| `ref`                              | string | Radio identity, used in paths. See [Radio Ref](#radio-ref). Absent while the radio has no Global eNB ID or Global gNB ID, or its setup failed. |
 | `type`                             | string | 3GPP node type: `eNB` over S1 or `gNB` over NG. |
-| `global_enb_id`                    | object | Global eNB ID from the S1 SETUP REQUEST. Absent for a gNB, before the radio sends one, or when Ella MOCN cannot decode it. |
+| `global_enb_id`                    | object | Global eNB ID the radio sent. Absent for a gNB, or when unknown. |
 | `global_enb_id.plmn`               | object | PLMN, with `mcc` and `mnc`. |
 | `global_enb_id.enb_id_type`        | string | `macro`, `home`, `short_macro` or `long_macro`. |
-| `global_enb_id.enb_id`             | int    | eNB ID: 20 bits for `macro`, 28 for `home`, 18 for `short_macro`, 21 for `long_macro`. |
-| `global_gnb_id`                    | object | Global gNB ID from the NG SETUP REQUEST. Absent for an eNB, before the radio sends one, or when Ella MOCN cannot decode it. |
+| `global_enb_id.enb_id`             | int    | eNB ID. |
+| `global_gnb_id`                    | object | Global gNB ID the radio sent. Absent for an eNB, or when unknown. |
 | `global_gnb_id.plmn`               | object | PLMN, with `mcc` and `mnc`. |
-| `global_gnb_id.gnb_id`             | int    | gNB ID, less than 2^`bit_length`. |
-| `global_gnb_id.bit_length`         | int    | gNB ID length, in bits: `22` to `32`. |
-| `name`                             | string | eNB Name of an eNB, or RAN Node Name of a gNB. Absent when the radio sent none. |
+| `global_gnb_id.gnb_id`             | int    | gNB ID. |
+| `global_gnb_id.bit_length`         | int    | gNB ID length, in bits. |
+| `name`                             | string | The radio's name. Absent when the radio sent none. |
 | `supported_tas`                    | array  | Supported TAs. |
-| `supported_tas[].tac`              | string | Tracking Area Code: 6 lower-case hexadecimal digits, for example `000001`. The 16-bit TAC of an eNB is in the last 4 digits. |
+| `supported_tas[].tac`              | string | Tracking Area Code, in hexadecimal, such as `000001`. |
 | `supported_tas[].broadcast_plmns`  | array  | Broadcast PLMNs. |
 | `supported_tas[].broadcast_plmns[].plmn` | object | PLMN, with `mcc` and `mnc`. |
-| `supported_tas[].broadcast_plmns[].snssais` | array | NG only. TAI Slice Support List of the PLMN in the tracking area: S-NSSAIs, each with `sst` (`0` to `255`) and `sd` (6 hex digits, absent when none). Absent for an eNB. |
-| `default_paging_drx`               | int    | Default paging DRX, in radio frames: `32`, `64`, `128` or `256`. Absent before the setup. |
-| `state`                            | string | `connected`: SCTP association up, no successful S1 or NG Setup. `up`: S1 or NG Setup succeeded. `setup_failed`: SCTP association up, Ella MOCN rejected the last S1 or NG Setup. |
+| `supported_tas[].broadcast_plmns[].snssais` | array | NG only. The slices the radio supports for the PLMN, each with `sst` and `sd`. |
+| `default_paging_drx`               | int    | Default paging DRX, in radio frames. Absent before the setup. |
+| `state`                            | string | `connected`: no successful setup yet. `up`: the setup succeeded. `setup_failed`: Ella MOCN rejected the last setup. |
 | `setup_failure`                    | object | Last S1 or NG Setup that Ella MOCN rejected. Present in the `setup_failed` state only. |
 | `setup_failure.cause`              | string | Cause of the S1 SETUP FAILURE or NG SETUP FAILURE, for example `Unknown PLMN`. |
 | `setup_failure.reason`             | string | Why Ella MOCN rejected the setup, for example `no operator serves a broadcast PLMN`. |
 | `setup_failure.at`                 | string | When Ella MOCN rejected the setup. |
-| `admission`                        | string | [Radio allowlist](radio_allowlist.md) entry the last S1 or NG Setup matched: `allowed` (the radio's own entry) or `any_radio`. When none matched: `not_listed`, `address_not_allowed`, `plmn_not_allowed` or `tac_not_allowed`. Absent before the radio sends a setup. |
-| `configuration_update_failure`     | object | Last eNB Configuration Update or RAN Configuration Update that Ella MOCN rejected: `cause`, `reason` and `at`, as in `setup_failure`. Absent when none. |
+| `admission`                        | string | The [radio allowlist](radio_allowlist.md)'s verdict on the last setup: `allowed`, `any_radio`, `not_listed`, `address_not_allowed`, `plmn_not_allowed` or `tac_not_allowed`. Absent before the first setup. |
+| `configuration_update_failure`     | object | Last configuration update that Ella MOCN rejected, as in `setup_failure`. Absent when none. |
 | `connected_at`                     | string | When the SCTP association was established. |
 | `tnl_addresses`                    | array  | Addresses of the radio. |
 | `ue_connections`                   | int    | UE-associated logical S1-connections or NG-connections from the radio. |
@@ -199,7 +199,7 @@ This path returns a radio, with its UE connections by operator. To list its UE c
 
 | Name  | Type   | Description |
 | ----- | ------ | ----------- |
-| `ref` | string | Radio identity, as returned in a radio's `ref` field, for example `eNB:001-01:MacroeNB-0019b` or `gNB:001-01:000001@22`. See [Radio Ref](#radio-ref). `:` and `@` can be percent-encoded. |
+| `ref` | string | Radio ref, such as `gNB:001-01:000001@22`. See [Radio Ref](#radio-ref). |
 
 ### Response Fields
 
@@ -207,7 +207,7 @@ The fields of [List Radios](#list-radios), plus:
 
 | Field                                         | Type   | Description |
 | --------------------------------------------- | ------ | ----------- |
-| `ue_connections_by_operator`                  | array  | UE-associated logical S1-connections or NG-connections from the radio, by operator. Lists every operator that owns a PLMN the radio broadcasts, and every other operator with UE connections from the radio, sorted by operator name. Absent when empty. |
+| `ue_connections_by_operator`                  | array  | The radio's UE connections, by operator. Absent when empty. |
 | `ue_connections_by_operator[].operator`       | string | Operator name. |
 | `ue_connections_by_operator[].ue_connections` | int    | UE-associated logical S1-connections or NG-connections. |
 

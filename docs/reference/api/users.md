@@ -49,7 +49,7 @@ This path ends the user's sessions, except the one of the session cookie the req
 | Field              | Type   | Required | Description |
 | ------------------ | ------ | -------- | ----------- |
 | `current_password` | string | Yes      | Current password. |
-| `password`         | string | Yes      | New password, 8 to 72 bytes. |
+| `password`         | string | Yes      | New password. |
 
 ### Sample Request
 
@@ -130,7 +130,7 @@ At most 50 users.
 | Field      | Type   | Required | Description |
 | ---------- | ------ | -------- | ----------- |
 | `email`    | string | Yes      | Email address. ASCII letters are stored in lower case. |
-| `password` | string | No       | Empty, or 8 to 72 bytes. Empty or without it, the user logs in only through the [identity provider](oidc.md). |
+| `password` | string | No       | Password. Without it, the user logs in only through the [identity provider](oidc.md). |
 | `role_id`  | int    | Yes      | `1` to `3`. See [roles](index.md#roles). |
 
 ### Sample Request
@@ -218,7 +218,7 @@ This path ends the user's sessions. An Admin cannot update its own password here
 
 | Field      | Type   | Required | Description |
 | ---------- | ------ | -------- | ----------- |
-| `password` | string | Yes      | 8 to 72 bytes. |
+| `password` | string | Yes      | New password. |
 
 ### Sample Response
 
@@ -297,7 +297,7 @@ This path returns the token, the only time it is shown. At most 12 per user. Req
 
 | Field        | Type   | Required | Description |
 | ------------ | ------ | -------- | ----------- |
-| `name`       | string | Yes      | 3 to 50 characters, unique among the user's tokens. |
+| `name`       | string | Yes      | Token name. |
 | `expires_at` | string | No       | RFC 3339 time in the future. Without it, the token does not expire. |
 
 ### Response Fields
@@ -349,7 +349,7 @@ This path returns the user's API tokens, oldest first.
 | `name`         | string | Name. |
 | `created_at`   | string | Creation time. |
 | `expires_at`   | string | Expiry time. Absent for a token that does not expire. |
-| `last_used_at` | string | Time of the last use, updated at most once a minute. Absent for a token never used. |
+| `last_used_at` | string | Time of the last use. Absent for a token never used. |
 
 ### Sample Response
 
