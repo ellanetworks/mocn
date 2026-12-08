@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/ellanetworks/mocn/internal/encryption"
 	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
@@ -21,6 +22,8 @@ const (
 type metrics struct {
 	duration *prometheus.HistogramVec
 	errors   *prometheus.CounterVec
+
+	undecryptable prometheus.Counter
 }
 
 func newMetrics() metrics {
@@ -37,6 +40,10 @@ func newMetrics() metrics {
 			Name: "ellamocn_database_query_errors_total",
 			Help: "Database calls that failed, by connection pool. A record not found, in conflict or rejected as invalid is a result, not a failure.",
 		}, []string{"pool"}),
+		undecryptable: prometheus.NewCounter(prometheus.CounterOpts{
+			Name: "ellamocn_encryption_undecryptable_reads_total",
+			Help: "Reads of secrets that cannot be decrypted. The secret is left out.",
+		}),
 	}
 
 	for _, pool := range []string{poolWrite, poolRead} {
@@ -82,11 +89,14 @@ func failed(err error) bool {
 
 var outcomes = []error{
 	ErrNotFound, ErrDuplicate, ErrLastPasswordAdmin, ErrTooManyUsers, ErrNoPassword, ErrForeignPLMN, ErrTooManyPLMNs,
-	ErrInvalid, ErrConstraintCheck,
+	ErrInvalid, ErrConstraintCheck, ErrKeysChanged, ErrKeyChange, encryption.ErrLocked,
 }
 
 func (d *DB) Collectors() []prometheus.Collector {
-	return []prometheus.Collector{d.metrics.duration, d.metrics.errors, storageCollector{path: d.path}}
+	return []prometheus.Collector{
+		d.metrics.duration, d.metrics.errors, d.metrics.undecryptable,
+		storageCollector{path: d.path},
+	}
 }
 
 var storageDesc = prometheus.NewDesc(

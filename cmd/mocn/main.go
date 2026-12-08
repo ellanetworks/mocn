@@ -72,6 +72,6 @@ func start(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 
 	return server.Run(ctx, server.Config{
 		Listener: ln, TLS: tlsConfig, S1Listener: s1ln, NGListener: ngln, DBPath: cfg.DB.Path, Frontend: ui.FS(),
-		Telemetry: cfg.Telemetry, UserPlane: cfg.RAN.UserPlane, Logger: logger,
+		Telemetry: cfg.Telemetry, UserPlane: cfg.RAN.UserPlane, Encryption: cfg.Encryption, Logger: logger,
 	})
 }

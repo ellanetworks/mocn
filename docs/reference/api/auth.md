@@ -6,9 +6,7 @@ description: RESTful API reference for logging in to Ella MOCN.
 
 ## Log In
 
-This path returns an access token, and sets the session cookie, `mocn_session`, or `__Host-mocn_session` over TLS. The session lasts 30 days, and a user has at most 10: a new one ends the oldest.
-
-It answers `429 Too Many Requests` after 20 attempts in a minute from one client address (IPv4 address or IPv6 /64), or after 100 wrong passwords in an hour for one account.
+This path logs a user in, returns an access token and sets the session cookie.
 
 | Method | Path                 |
 | ------ | -------------------- |
@@ -74,7 +72,7 @@ This path returns a new access token for the session of the cookie.
 
 ## Log Out
 
-This path ends the session of the cookie, and its access tokens, and clears the cookie. For a single sign-on session, it answers `200` with the identity provider's logout URL. Otherwise, it answers `204` with no body.
+This path ends the session of the cookie.
 
 | Method | Path                  |
 | ------ | --------------------- |
@@ -138,7 +136,7 @@ This path redirects the browser to the identity provider.
 
 ## Return From the Identity Provider
 
-This path is the redirect URL. On success, it sets the session cookie and redirects to `/`. Otherwise, it redirects to `/login?error=<error>`.
+This path is the redirect URL of the identity provider.
 
 | Method | Path                         |
 | ------ | ---------------------------- |

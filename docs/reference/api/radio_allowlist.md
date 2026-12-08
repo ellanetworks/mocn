@@ -4,11 +4,11 @@ description: RESTful API reference for the radio allowlist of Ella MOCN.
 
 # Radio Allowlist
 
-The radio allowlist holds the entries that radios must match to connect. A radio matches an entry when its identity, addresses, PLMNs and TACs are all within the entry. A new database has one entry, `any`, that matches every radio.
+The radio allowlist holds the entries that radios must match to connect.
 
 ## List the Radio Allowlist
 
-This path returns the entries, `any` first, then sorted by ref.
+This path returns the entries.
 
 | Method | Path                      |
 | ------ | ------------------------- |
@@ -62,6 +62,8 @@ This path returns the entries, `any` first, then sorted by ref.
 
 ## Get an Allowlist Entry
 
+This path returns an entry.
+
 | Method | Path                            |
 | ------ | ------------------------------- |
 | GET    | `/api/v1/radio-allowlist/{ref}` |
@@ -78,7 +80,7 @@ The fields of an entry in [List the Radio Allowlist](#list-the-radio-allowlist).
 
 ## Create an Allowlist Entry
 
-This path returns the entry as [Get an Allowlist Entry](#get-an-allowlist-entry) returns it.
+This path creates an entry.
 
 | Method | Path                      |
 | ------ | ------------------------- |
@@ -108,7 +110,7 @@ This path returns the entry as [Get an Allowlist Entry](#get-an-allowlist-entry)
 
 ## Update an Allowlist Entry
 
-This path replaces `addresses`, `plmns` and `tacs`, with the rules of [Create an Allowlist Entry](#create-an-allowlist-entry), and returns the entry the same way.
+This path replaces the `addresses`, `plmns` and `tacs` of an entry.
 
 | Method | Path                            |
 | ------ | ------------------------------- |
@@ -125,6 +127,8 @@ This path replaces `addresses`, `plmns` and `tacs`, with the rules of [Create an
 ```
 
 ## Delete an Allowlist Entry
+
+This path deletes an entry.
 
 | Method | Path                            |
 | ------ | ------------------------------- |

@@ -19,11 +19,12 @@ import (
 const defaultAPIPort = 5030
 
 type Config struct {
-	Logging   Logging   `yaml:"logging"`
-	DB        DB        `yaml:"db"`
-	API       API       `yaml:"api"`
-	RAN       RAN       `yaml:"ran"`
-	Telemetry Telemetry `yaml:"telemetry"`
+	Logging    Logging    `yaml:"logging"`
+	DB         DB         `yaml:"db"`
+	API        API        `yaml:"api"`
+	RAN        RAN        `yaml:"ran"`
+	Telemetry  Telemetry  `yaml:"telemetry"`
+	Encryption Encryption `yaml:"encryption"`
 }
 
 type RAN struct {
@@ -137,6 +138,8 @@ func Load(path string) (Config, error) {
 		sig.NGPort = ports.NG
 	}
 
+	cfg.Encryption.applyDefaults(cfg.DB.Path)
+
 	if err := cfg.validate(); err != nil {
 		return Config{}, err
 	}
@@ -165,6 +168,10 @@ func (c Config) validate() error {
 	}
 
 	if err := c.RAN.UserPlane.validate(); err != nil {
+		return err
+	}
+
+	if err := c.Encryption.validate(); err != nil {
 		return err
 	}
 

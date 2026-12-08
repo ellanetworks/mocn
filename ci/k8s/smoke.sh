@@ -223,6 +223,12 @@ running="$(api /status | jq -r .result.version)"
 echo "version ${running} at ${MOCN_ADDR}:${API_PORT}"
 endstep
 
+step "Check encryption at rest"
+k get secret ella-mocn-encryption >/dev/null || fail "the chart did not create the ella-mocn-encryption Secret"
+api /status | jq -e '.result.encryption_key == "file" and .result.encryption_locked == false' >/dev/null ||
+  fail "the encryption keys are locked: $(api /status)"
+endstep
+
 step "Check the S1 address"
 want="${MOCN_IP}"
 if [ "${MODE}" = pod-network ]; then
@@ -289,6 +295,7 @@ tail -n 3 "${WORK}/stopped.log"
 
 api /users/me | jq -e --arg email "${ADMIN_EMAIL}" '.result.email == $email' >/dev/null \
   || fail "the API token does not work after the restart"
+api /status | jq -e '.result.encryption_locked == false' >/dev/null || fail "the encryption keys are locked after the restart"
 echo "the database survived the restart"
 endstep
 

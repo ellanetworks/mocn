@@ -58,7 +58,9 @@ See [Install](https://docs.ellanetworks.com/mocn/how_to/install/).
 | `ran.service.ngNodePort` | | Node port of NG, when `ran.service.type` is `NodePort` or `LoadBalancer`. |
 | `ran.service.annotations` | `{}` | Annotations of the S1 and NG Service. |
 | `userPlane.enabled` | `false` | Enable [user-plane aggregation](https://docs.ellanetworks.com/mocn/how_to/enable_user_plane_aggregation/) on `ran.address`. Requires `ran.address`. The pod also gets the `BPF`, `PERFMON` and `NET_RAW` capabilities. |
-| `config` | `logging.level: info` | [Configuration file](https://docs.ellanetworks.com/mocn/reference/config_file/) content, merged over the database, API and signalling settings that the chart sets. |
+| `config` | `logging.level: info` | [Configuration file](https://docs.ellanetworks.com/mocn/reference/config_file/) content, merged over the database, API, signalling and encryption settings that the chart sets. |
+| `encryption.secretName` | | Secret that holds the encryption key in its `key` key. Without it, the chart generates the key in the `<release>-encryption` Secret, which uninstalling the release keeps. Required with `helm template` and tools that render with it, such as Argo CD, which generate a new key on every render. Unused when `config.encryption.key` is set. |
+| `encryption.previousSecretName` | | Secret that holds the previous encryption key in its `key` key, while changing the encryption key. |
 | `image.repository` | `ghcr.io/ellanetworks/ella-mocn` | Image repository. |
 | `image.tag` | chart `appVersion` | Image tag. |
 | `image.tagSuffix` | | Suffix appended to the image tag. `-ubi` selects the image based on the Red Hat Universal Base Image. |

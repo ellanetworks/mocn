@@ -132,6 +132,10 @@ func tunnelOf(o db.Operator) (tunnel, error) {
 	t.Inner = innerOf(p)
 
 	if p.Auth != db.IPsecCertificate {
+		if t.PSK == "" && o.SecretsErr != nil {
+			return tunnel{}, o.SecretsErr
+		}
+
 		if t.SeGWID == "" {
 			t.SeGWID = t.SeGW
 		}
@@ -152,6 +156,10 @@ func tunnelOf(o db.Operator) (tunnel, error) {
 	cas, err := pki.ParseChain(p.OperatorCA)
 	if err != nil {
 		return tunnel{}, fmt.Errorf("operator CA: %w", err)
+	}
+
+	if len(c.PrivateKey) == 0 && o.SecretsErr != nil {
+		return tunnel{}, o.SecretsErr
 	}
 
 	t.Leaf, t.Key = chain[0].Raw, c.PrivateKey

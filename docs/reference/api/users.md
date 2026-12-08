@@ -4,9 +4,11 @@ description: RESTful API reference for managing users and API tokens in Ella MOC
 
 # Users
 
-Paths under `/api/v1/users/me` act on the user of the token. The others require Admin, and an access token: an API token gets `403`.
+Paths under `/api/v1/users/me` act on the user of the token.
 
 ## Get My User
+
+This path returns the user of the token.
 
 | Method | Path               |
 | ------ | ------------------ |
@@ -38,7 +40,7 @@ The other paths that return users return the same fields.
 
 ## Update My Password
 
-This path ends the user's sessions, except the one of the session cookie the request carries. Without that cookie, it ends all of them. It requires an access token.
+This path updates the password of the token's user.
 
 | Method | Path                        |
 | ------ | --------------------------- |
@@ -72,7 +74,7 @@ This path ends the user's sessions, except the one of the session cookie the req
 
 ## List Users
 
-This path returns the users, oldest first.
+This path returns the users.
 
 | Method | Path            |
 | ------ | --------------- |
@@ -119,7 +121,7 @@ This path returns the users, oldest first.
 
 ## Create a User
 
-At most 50 users.
+This path creates a user.
 
 | Method | Path            |
 | ------ | --------------- |
@@ -129,8 +131,8 @@ At most 50 users.
 
 | Field      | Type   | Required | Description |
 | ---------- | ------ | -------- | ----------- |
-| `email`    | string | Yes      | Email address. ASCII letters are stored in lower case. |
-| `password` | string | No       | Password. Without it, the user logs in only through the [identity provider](oidc.md). |
+| `email`    | string | Yes      | Email address. |
+| `password` | string | No       | Password. |
 | `role_id`  | int    | Yes      | `1` to `3`. See [roles](index.md#roles). |
 
 ### Sample Request
@@ -155,7 +157,7 @@ At most 50 users.
 
 ## Get a User
 
-The email matches in any case.
+This path returns a user.
 
 | Method | Path                    |
 | ------ | ----------------------- |
@@ -176,7 +178,7 @@ The email matches in any case.
 
 ## Update a User
 
-This path sets the role of a user. A role change ends the user's sessions. An Admin cannot change its own role, and the last Admin with a password stays an Admin. A role from [group roles](oidc.md#group-roles) cannot be changed.
+This path sets the role of a user.
 
 | Method | Path                    |
 | ------ | ----------------------- |
@@ -208,7 +210,7 @@ This path sets the role of a user. A role change ends the user's sessions. An Ad
 
 ## Update a User's Password
 
-This path ends the user's sessions. An Admin cannot update its own password here.
+This path sets the password of a user.
 
 | Method | Path                             |
 | ------ | -------------------------------- |
@@ -232,7 +234,7 @@ This path ends the user's sessions. An Admin cannot update its own password here
 
 ## Remove a User's Password
 
-This path removes the password of a user, who can then log in only through the [identity provider](oidc.md). It ends the user's sessions. An Admin cannot remove its own password, and the last Admin with a password keeps it.
+This path removes the password of a user.
 
 | Method | Path                             |
 | ------ | -------------------------------- |
@@ -250,7 +252,7 @@ This path removes the password of a user, who can then log in only through the [
 
 ## Unlink a User
 
-This path unlinks a user from their account at the identity provider, and ends the sessions started through it. An Admin cannot unlink itself.
+This path unlinks a user from their account at the identity provider.
 
 | Method | Path                         |
 | ------ | ---------------------------- |
@@ -268,7 +270,7 @@ This path unlinks a user from their account at the identity provider, and ends t
 
 ## Delete a User
 
-This path deletes the user with its sessions and API tokens. An Admin cannot delete itself, and the last Admin with a password cannot be deleted.
+This path deletes a user.
 
 | Method | Path                    |
 | ------ | ----------------------- |
@@ -286,7 +288,7 @@ This path deletes the user with its sessions and API tokens. An Admin cannot del
 
 ## Create an API Token
 
-This path returns the token, the only time it is shown. At most 12 per user. Requires an access token.
+This path creates an API token, and returns it the only time it is shown.
 
 | Method | Path                               |
 | ------ | ---------------------------------- |
@@ -298,7 +300,7 @@ This path returns the token, the only time it is shown. At most 12 per user. Req
 | Field        | Type   | Required | Description |
 | ------------ | ------ | -------- | ----------- |
 | `name`       | string | Yes      | Token name. |
-| `expires_at` | string | No       | RFC 3339 time in the future. Without it, the token does not expire. |
+| `expires_at` | string | No       | Expiry time. Without it, the token does not expire. |
 
 ### Response Fields
 
@@ -327,7 +329,7 @@ This path returns the token, the only time it is shown. At most 12 per user. Req
 
 ## List API Tokens
 
-This path returns the user's API tokens, oldest first.
+This path returns the user's API tokens.
 
 | Method | Path                               |
 | ------ | ---------------------------------- |
@@ -373,6 +375,8 @@ This path returns the user's API tokens, oldest first.
 ```
 
 ## Delete an API Token
+
+This path deletes an API token.
 
 | Method | Path                                    |
 | ------ | --------------------------------------- |

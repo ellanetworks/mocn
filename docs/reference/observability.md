@@ -60,6 +60,9 @@ Ella MOCN exposes Prometheus metrics at [`GET /api/v1/metrics`](api/metrics.md).
 | `ellamocn_ipsec_operator_ca_expiry_timestamp_seconds` | Gauge | `operator` | Earliest expiry in the operator's `ipsec.operator_ca`, in seconds since the Unix epoch. Only with `certificate`. |
 | `ellamocn_ipsec_certificate_expiry_timestamp_seconds` | Gauge | `operator` | Earliest expiry in the chain of each operator's [IPsec certificate](api/operators.md#get-the-ipsec-certificate), in seconds since the Unix epoch. Absent while none is installed. |
 | `ellamocn_ipsec_charon_connected` | Gauge | | 1 while Ella MOCN is connected to charon, 0 otherwise. |
+| `ellamocn_encryption_node_locked` | Gauge | | 1 when Ella MOCN cannot unlock its [encryption keys](../explanation/encryption_at_rest.md#locked-state). |
+| `ellamocn_encryption_key_available` | Gauge | | 1 when Ella MOCN can use its configured encryption key. Checked every minute. |
+| `ellamocn_encryption_undecryptable_reads_total` | Counter | | Reads of secrets that cannot be decrypted. The secret is left out. |
 | `ellamocn_build_info` | Gauge | `version`, `revision`, `branch`, `goversion`, `goos`, `goarch`, `tags` | Build information. Always 1. |
 | `go_*` | Gauge, Counter, Summary | | Go runtime. |
 | `process_*` | Gauge, Counter | | Process memory, CPU and file descriptors. |
@@ -96,28 +99,22 @@ Ella MOCN exports [OpenTelemetry](https://opentelemetry.io/) traces when `teleme
 | --- | --- |
 | Export | OTLP over gRPC, without TLS |
 | Service | `ella-mocn` |
-| Sampling | Parent-based, always on for a trace the MOCN starts |
 | Propagation | W3C Trace Context |
-| S1AP, NGAP and database spans | No NAS, security keys, subscriber identity, SQL text or parameters |
 
 ### Spans
 
 | Span | Kind | Description |
 | --- | --- | --- |
-| `{method} {route}` | Server | A request to the API, except `/api/v1/livez`, `/api/v1/readyz`, `/api/v1/metrics` and `/api/v1/pprof/`. Links to the caller's `traceparent`. |
+| `{method} {route}` | Server | A request to the API. |
 | `s1ap/receive` | Server, Consumer | An S1AP message from a radio or an MME. |
-| `s1ap/send` | Client, Producer | An S1AP message to a radio or an MME, a child of the `s1ap/receive` that caused it. |
+| `s1ap/send` | Client, Producer | An S1AP message to a radio or an MME. |
 | `ngap/receive` | Server, Consumer | An NGAP message from a radio or an AMF. |
-| `ngap/send` | Client, Producer | An NGAP message to a radio or an AMF, a child of the `ngap/receive` that caused it. |
+| `ngap/send` | Client, Producer | An NGAP message to a radio or an AMF. |
 | `db.{call}`, such as `db.CreateUser` | Internal | A database call within a trace. |
 
 ### RAN trace correlation
 
-When an MME or AMF activates a trace for a UE, that UE's S1AP or NGAP spans join the core's trace.
-
-| Item | Value |
-| --- | --- |
-| OpenTelemetry trace ID | 8 octets `0x00` ‖ E-UTRAN Trace ID or NG-RAN Trace ID (8 octets) |
+When an MME or AMF activates a trace for a UE, that UE's S1AP and NGAP spans join the core's trace.
 
 ## Profiles
 

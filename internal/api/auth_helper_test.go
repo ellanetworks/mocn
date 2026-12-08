@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/ellanetworks/mocn/internal/db"
+	"github.com/ellanetworks/mocn/internal/db/dbtest"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -65,6 +66,8 @@ func openAuthStore(t *testing.T) *db.DB {
 	}
 
 	t.Cleanup(func() { _ = d.Close() })
+
+	dbtest.Unlock(t, d)
 
 	return d
 }

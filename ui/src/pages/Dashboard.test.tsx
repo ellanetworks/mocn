@@ -97,6 +97,10 @@ const serve = (
       status: 200,
     }),
   aggregation = true,
+  encryption: { key: string | null; locked: boolean } = {
+    key: "file",
+    locked: false,
+  },
 ) =>
   vi.stubGlobal(
     "fetch",
@@ -112,6 +116,8 @@ const serve = (
                 revision: "",
                 initialized: true,
                 user_plane_aggregation: aggregation,
+                encryption_key: encryption.key,
+                encryption_locked: encryption.locked,
               },
             }),
             { status: 200 },
@@ -164,6 +170,32 @@ describe("Dashboard", () => {
     renderDashboard();
 
     expect(await systemValue("User-Plane Aggregation")).toBe("On");
+  });
+
+  it.each([
+    ["pkcs11", false, "HSM"],
+    ["file", false, "File"],
+    [null, false, "N/A"],
+    ["file", true, "Locked"],
+  ] as const)(
+    "shows the %s encryption key, locked %s, as %s",
+    async (key, locked, label) => {
+      serve(ok, undefined, true, { key, locked });
+      renderDashboard();
+
+      expect(await systemValue("Encryption Key")).toBe(label);
+    },
+  );
+
+  it("explains a locked encryption key on hover", async () => {
+    serve(ok, undefined, true, { key: "file", locked: true });
+    renderDashboard();
+
+    const system = await screen.findByRole("region", { name: "System" });
+    fireEvent.mouseOver(await within(system).findByText("Locked"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "cannot use its encryption key",
+    );
   });
 
   it("explains an unavailable operator user plane on hover", async () => {

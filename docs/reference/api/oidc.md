@@ -4,8 +4,6 @@ description: RESTful API reference for configuring single sign-on through OpenID
 
 # Single Sign-On
 
-These paths require Admin. [Update the OIDC settings](#update-the-oidc-settings) also requires an access token.
-
 ## Get the OIDC Settings
 
 This path returns the OIDC settings.
@@ -90,5 +88,5 @@ This path replaces the OIDC settings.
 
 | `group_roles` | Role at login through the identity provider |
 | ------------- | ------------------------------------------- |
-| Empty         | Set by an Admin. A user must exist. |
-| Not empty     | The highest role among the user's mapped groups: Admin, then Network Manager, then Read Only. A user in no mapped group is refused. A user is created if none exists. The last Admin with a password stays an Admin. |
+| Empty         | Set by an Admin. |
+| Not empty     | The highest role among the user's mapped groups: Admin, then Network Manager, then Read Only. |

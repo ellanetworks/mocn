@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/netip"
 	"strings"
+
+	"github.com/ellanetworks/mocn/internal/encryption"
 )
 
 type IPsecAuth string
@@ -41,7 +43,7 @@ func (p *IPsec) Path() string {
 	return strings.Join(parts, ",")
 }
 
-func insertIPsec(ctx context.Context, tx querier, operatorID int64, p *IPsec) error {
+func (d *DB) insertIPsec(ctx context.Context, tx querier, operatorID int64, p *IPsec) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM operator_ipsec WHERE operator_id = ?`, operatorID); err != nil {
 		return err
 	}
@@ -50,10 +52,21 @@ func insertIPsec(ctx context.Context, tx querier, operatorID int64, p *IPsec) er
 		return nil
 	}
 
+	var psk any
+
+	if p.PSK != "" {
+		sealed, err := d.sealSecret([]byte(p.PSK), pskSecret.at(operatorID))
+		if err != nil {
+			return err
+		}
+
+		psk = sealed
+	}
+
 	if _, err := tx.ExecContext(ctx, `INSERT INTO operator_ipsec (operator_id, segw_address, segw_id, local_id, auth,
 		operator_ca, psk, inner_ipv4, inner_ipv6) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		operatorID, p.SeGWAddress, nullableString(p.SeGWID), nullableString(p.LocalID), p.Auth,
-		nullableString(p.OperatorCA), nullableString(p.PSK), nullableAddr(p.InnerIPv4), nullableAddr(p.InnerIPv6)); err != nil {
+		nullableString(p.OperatorCA), psk, nullableAddr(p.InnerIPv4), nullableAddr(p.InnerIPv6)); err != nil {
 		if strings.Contains(err.Error(), "inner_ipv") {
 			return operatorError(err, "IPsec inner address "+innerAddresses(p))
 		}
@@ -219,14 +232,15 @@ func (r ipsecRange) describe() string {
 	return "IPsec operator network " + r.prefix.String()
 }
 
-func loadIPsec(ctx context.Context, q querier, byID map[int64]*Operator) error {
-	if err := each(ctx, q, `SELECT operator_id, segw_address, segw_id, local_id, auth, operator_ca, psk, inner_ipv4,
-		inner_ipv6 FROM operator_ipsec`,
+func (d *DB) loadIPsec(ctx context.Context, q querier, byID map[int64]*Operator) error {
+	if err := each(ctx, q, `SELECT operator_id, segw_address, segw_id, local_id, auth, operator_ca, CAST(psk AS BLOB),
+		inner_ipv4, inner_ipv6 FROM operator_ipsec`,
 		func(s scanner) error {
 			var (
-				id                                             int64
-				p                                              IPsec
-				segwID, localID, ca, psk, innerIPv4, innerIPv6 sql.NullString
+				id                                        int64
+				p                                         IPsec
+				psk                                       []byte
+				segwID, localID, ca, innerIPv4, innerIPv6 sql.NullString
 			)
 
 			if err := s.Scan(&id, &p.SeGWAddress, &segwID, &localID, &p.Auth, &ca, &psk, &innerIPv4,
@@ -234,7 +248,19 @@ func loadIPsec(ctx context.Context, q querier, byID map[int64]*Operator) error {
 				return err
 			}
 
-			p.SeGWID, p.LocalID, p.OperatorCA, p.PSK = segwID.String, localID.String, ca.String, psk.String
+			p.SeGWID, p.LocalID, p.OperatorCA = segwID.String, localID.String, ca.String
+
+			o := byID[id]
+
+			if len(psk) > 0 {
+				plaintext, err := d.openRowSecret(o, psk, pskSecret.at(id))
+				if err != nil {
+					return err
+				}
+
+				p.PSK = string(plaintext)
+				clear(plaintext)
+			}
 
 			var err error
 
@@ -246,7 +272,7 @@ func loadIPsec(ctx context.Context, q querier, byID map[int64]*Operator) error {
 				return err
 			}
 
-			if o := byID[id]; o != nil {
+			if o != nil {
 				o.IPsec = &p
 			}
 
@@ -284,4 +310,25 @@ func parseNullAddr(s sql.NullString) (netip.Addr, error) {
 	}
 
 	return netip.ParseAddr(s.String)
+}
+
+func (d *DB) openRowSecret(o *Operator, raw []byte, at encryption.Location) ([]byte, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+
+	plaintext, err := d.openSecret(raw, at)
+
+	switch {
+	case err == nil:
+		return plaintext, nil
+	case errors.Is(err, encryption.ErrLocked), d.leaveOut(err):
+		if o != nil && o.SecretsErr == nil {
+			o.SecretsErr = fmt.Errorf("the %s of operator %s: %w", at.Column, o.Name, err)
+		}
+
+		return nil, nil
+	}
+
+	return nil, fmt.Errorf("decrypt the %s.%s of operator %s: %w", at.Table, at.Column, at.Row, err)
 }

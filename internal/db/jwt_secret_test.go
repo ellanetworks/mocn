@@ -20,6 +20,8 @@ func TestJWTSecretSurvivesReopening(t *testing.T) {
 			t.Fatal(err)
 		}
 
+		unlockTestDB(t, d)
+
 		for range 2 {
 			secret, err := d.JWTSecret(ctx)
 			if err != nil {
@@ -34,8 +36,8 @@ func TestJWTSecretSurvivesReopening(t *testing.T) {
 		}
 	}
 
-	if len(secrets[0]) != jwtSecretLength {
-		t.Fatalf("secret is %d bytes, want %d", len(secrets[0]), jwtSecretLength)
+	if len(secrets[0]) != secretLength {
+		t.Fatalf("secret is %d bytes, want %d", len(secrets[0]), secretLength)
 	}
 
 	for _, s := range secrets[1:] {

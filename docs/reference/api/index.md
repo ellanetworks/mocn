@@ -17,13 +17,15 @@ The token is either:
 - an access token, from [log in](auth.md#log-in), [refresh the access token](auth.md#refresh-the-access-token) or [initialize](initialize.md), valid for 15 minutes;
 - an [API token](users.md#create-an-api-token), which starts with `ellamocn_`.
 
+An API token cannot manage users, change its user's password, create API tokens, update the single sign-on settings, rotate the encryption keys or restore a backup.
+
 These paths take no token: `GET /api/v1/livez`, `GET /api/v1/readyz`, `GET /api/v1/status`, `GET /api/v1/metrics`, `GET /api/v1/openapi.yaml`, `POST /api/v1/init`, `POST /api/v1/auth/login`, `/refresh` and `/logout`, and `GET /api/v1/auth/oidc`, `/oidc/login` and `/oidc/callback`.
 
 ### Roles
 
 | Role            | `role_id` | Allows |
 | --------------- | --------- | ------ |
-| Admin           | `1`       | Everything. |
+| Admin           | `1`       | Everything, including [encryption](encryption.md) and [backups](backup.md). |
 | Read Only       | `2`       | Reading [operators](operators.md), [radios](radios.md), the [radio allowlist](radio_allowlist.md) and [UE connections](ue_connections.md). |
 | Network Manager | `3`       | Read Only, plus writing operators, including their IPsec certificates, and the radio allowlist. |
 
@@ -45,7 +47,7 @@ A failed response carries an `error`:
 }
 ```
 
-`GET /api/v1/livez` answers 204 with no body, and `POST /api/v1/auth/logout` too, except for a [single sign-on session](auth.md#log-out). `GET /api/v1/readyz` answers 200 when ready and 503 when not, with the same body in both cases. `GET /api/v1/metrics` returns text in the [Prometheus exposition format](https://prometheus.io/docs/instrumenting/exposition_formats/#text-format-details), `GET /api/v1/openapi.yaml` returns YAML, and unknown paths and methods answer in plain text.
+`GET /api/v1/livez`, `GET /api/v1/metrics` and `GET /api/v1/openapi.yaml` do not return JSON.
 
 Times are RFC 3339, in UTC.
 
@@ -71,4 +73,4 @@ GET /api/v1/openapi.yaml
 - 429 - Too many requests. `Retry-After` is the seconds to wait.
 - 500 - Internal server error.
 - 502 - The identity provider cannot be reached or used. See [Update the OIDC settings](oidc.md#update-the-oidc-settings).
-- 503 - Not ready. See [Check readiness](status.md#check-readiness).
+- 503 - Not ready, see [Check readiness](status.md#check-readiness), or [locked](../../explanation/encryption_at_rest.md#locked-state). When locked, `Retry-After` is the seconds to wait.

@@ -75,6 +75,25 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 {{- end }}
 
+{{- define "ella-mocn.encryptionSecret" -}}
+{{- if not ((.Values.config.encryption | default dict).key) }}
+{{- default (printf "%s-encryption" (include "ella-mocn.fullname" .)) .Values.encryption.secretName }}
+{{- end }}
+{{- end }}
+
+{{- define "ella-mocn.validate" -}}
+{{- $configured := (.Values.config.encryption | default dict) }}
+{{- if and .Values.encryption.secretName $configured.key }}
+{{- fail "encryption.secretName and config.encryption.key both set the encryption key: keep one" }}
+{{- end }}
+{{- if and .Values.encryption.previousSecretName (eq .Values.encryption.previousSecretName (include "ella-mocn.encryptionSecret" .)) }}
+{{- fail "encryption.previousSecretName must name another Secret than the encryption key's" }}
+{{- end }}
+{{- if and .Values.encryption.previousSecretName $configured.previous_key }}
+{{- fail "encryption.previousSecretName and config.encryption.previous_key both set the previous encryption key: keep one" }}
+{{- end }}
+{{- end }}
+
 {{- define "ella-mocn.ranIP" -}}
 {{- regexReplaceAll "/.*$" .Values.ran.address "" }}
 {{- end }}
@@ -89,6 +108,16 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
   "api" (dict "address" "0.0.0.0" "port" 5030)
   "ran" $ran
 }}
+{{- $encryption := dict }}
+{{- if include "ella-mocn.encryptionSecret" . }}
+{{- $_ := set $encryption "key" (dict "type" "file" "file" (dict "path" "/secrets/encryption/key")) }}
+{{- end }}
+{{- if .Values.encryption.previousSecretName }}
+{{- $_ := set $encryption "previous_key" (dict "type" "file" "file" (dict "path" "/secrets/encryption-previous/key")) }}
+{{- end }}
+{{- if $encryption }}
+{{- $_ := set $base "encryption" $encryption }}
+{{- end }}
 {{- if .Values.api.tls.secretName }}
 {{- $_ := set $base.api "tls" (dict "cert" "/tls/api/tls.crt" "key" "/tls/api/tls.key") }}
 {{- end }}

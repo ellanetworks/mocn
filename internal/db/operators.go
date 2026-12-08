@@ -104,16 +104,17 @@ type Operator struct {
 	IPsec       *IPsec
 
 	Certificate *OperatorCertificate
+	SecretsErr  error
 }
 
 func (d *DB) CreateOperator(ctx context.Context, o Operator) (id int64, err error) {
 	ctx, done := d.observe(ctx, "CreateOperator", poolWrite)
 	defer done(&err)
 
-	return write(ctx, d, "create operator", func(tx querier) (int64, error) { return createOperator(ctx, tx, o) })
+	return write(ctx, d, "create operator", func(tx querier) (int64, error) { return d.createOperator(ctx, tx, o) })
 }
 
-func createOperator(ctx context.Context, tx querier, o Operator) (int64, error) {
+func (d *DB) createOperator(ctx context.Context, tx querier, o Operator) (int64, error) {
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO operators (name, pws_operator, user_plane_aggregation) VALUES (?, ?, ?)`,
 		o.Name, o.PWSOperator, o.UserPlane.Aggregation)
@@ -126,17 +127,17 @@ func createOperator(ctx context.Context, tx querier, o Operator) (int64, error) 
 		return 0, err
 	}
 
-	return id, insertOperatorParts(ctx, tx, id, o)
+	return id, d.insertOperatorParts(ctx, tx, id, o)
 }
 
 func (d *DB) UpdateOperator(ctx context.Context, o Operator) (err error) {
 	ctx, done := d.observe(ctx, "UpdateOperator", poolWrite)
 	defer done(&err)
 
-	return d.exec(ctx, "update operator", func(tx querier) error { return updateOperator(ctx, tx, o) })
+	return d.exec(ctx, "update operator", func(tx querier) error { return d.updateOperator(ctx, tx, o) })
 }
 
-func updateOperator(ctx context.Context, tx querier, o Operator) error {
+func (d *DB) updateOperator(ctx context.Context, tx querier, o Operator) error {
 	res, err := tx.ExecContext(ctx,
 		`UPDATE operators SET name = ?, pws_operator = ?, user_plane_aggregation = ? WHERE id = ?`,
 		o.Name, o.PWSOperator, o.UserPlane.Aggregation, o.ID)
@@ -158,10 +159,10 @@ func updateOperator(ctx context.Context, tx querier, o Operator) error {
 		}
 	}
 
-	return insertOperatorParts(ctx, tx, o.ID, o)
+	return d.insertOperatorParts(ctx, tx, o.ID, o)
 }
 
-func insertOperatorParts(ctx context.Context, tx querier, id int64, o Operator) error {
+func (d *DB) insertOperatorParts(ctx context.Context, tx querier, id int64, o Operator) error {
 	plmnIDs := make(map[PLMN]int64, len(o.PLMNs))
 
 	for _, p := range o.PLMNs {
@@ -219,7 +220,7 @@ func insertOperatorParts(ctx context.Context, tx querier, id int64, o Operator) 
 		return err
 	}
 
-	return insertIPsec(ctx, tx, id, o.IPsec)
+	return d.insertIPsec(ctx, tx, id, o.IPsec)
 }
 
 type coreNodeInserts struct {
@@ -371,14 +372,14 @@ func (d *DB) readOperators(ctx context.Context, query string, args ...any) ([]Op
 		return nil, err
 	}
 
-	if err := loadOperatorParts(ctx, tx, ops); err != nil {
+	if err := d.loadOperatorParts(ctx, tx, ops); err != nil {
 		return nil, err
 	}
 
 	return ops, nil
 }
 
-func loadOperatorParts(ctx context.Context, q querier, ops []Operator) error {
+func (d *DB) loadOperatorParts(ctx context.Context, q querier, ops []Operator) error {
 	byID := make(map[int64]*Operator, len(ops))
 	for i := range ops {
 		byID[ops[i].ID] = &ops[i]
@@ -447,11 +448,11 @@ func loadOperatorParts(ctx context.Context, q querier, ops []Operator) error {
 		return err
 	}
 
-	if err := loadIPsec(ctx, q, byID); err != nil {
+	if err := d.loadIPsec(ctx, q, byID); err != nil {
 		return err
 	}
 
-	return loadIPsecCertificates(ctx, q, byID)
+	return d.loadIPsecCertificates(ctx, q, byID)
 }
 
 func loadCoreNodes(ctx context.Context, q querier, byID map[int64]*Operator) error {

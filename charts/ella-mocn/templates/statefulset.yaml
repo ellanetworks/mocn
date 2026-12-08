@@ -1,3 +1,4 @@
+{{- include "ella-mocn.validate" . }}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -141,6 +142,16 @@ spec:
               mountPath: /tmp
             - name: charon-run
               mountPath: /run/charon
+            {{- if include "ella-mocn.encryptionSecret" . }}
+            - name: encryption-key
+              mountPath: /secrets/encryption
+              readOnly: true
+            {{- end }}
+            {{- if .Values.encryption.previousSecretName }}
+            - name: encryption-previous-key
+              mountPath: /secrets/encryption-previous
+              readOnly: true
+            {{- end }}
       volumes:
         {{- if .Values.api.tls.secretName }}
         - name: api-tls
@@ -155,6 +166,24 @@ spec:
         - name: charon-run
           emptyDir:
             medium: Memory
+        {{- if include "ella-mocn.encryptionSecret" . }}
+        - name: encryption-key
+          secret:
+            secretName: {{ include "ella-mocn.encryptionSecret" . }}
+            defaultMode: 0440
+            items:
+              - key: key
+                path: key
+        {{- end }}
+        {{- if .Values.encryption.previousSecretName }}
+        - name: encryption-previous-key
+          secret:
+            secretName: {{ .Values.encryption.previousSecretName }}
+            defaultMode: 0440
+            items:
+              - key: key
+                path: key
+        {{- end }}
   volumeClaimTemplates:
     - metadata:
         name: data

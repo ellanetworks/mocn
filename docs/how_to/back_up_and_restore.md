@@ -1,102 +1,104 @@
 ---
-description: Step-by-step instructions to back up and restore Ella MOCN's database.
+description: Step-by-step instructions to back up and restore Ella MOCN.
 ---
 
 # Back Up and Restore
 
-This guide backs up Ella MOCN's database while Ella MOCN runs, and restores it.
+Keep a copy of the [encryption key](../explanation/encryption_at_rest.md), apart from the backups. Store and transfer backups encrypted.
 
-The backup holds secrets, store and transfer it encrypted.
-
-## Prerequisites
-
-- **Ella MOCN**: installed, as in [Install](install.md).
-- **sqlite3**: installed on the host.
-
-    ```shell
-    sudo apt install -y sqlite3
-    ```
-
-## Back up
+## Back up the encryption key
 
 === "Snap"
 
     ```shell
-    sudo sh -c 'umask 077 && sqlite3 /var/snap/ella-mocn/common/mocn.db ".backup mocn-backup.db"'
+    sudo cp /var/snap/ella-mocn/common/encryption.key encryption.key
     ```
 
-=== "Source"
+=== "Binary or Source"
 
-    Back up the database at `db.path` in the [configuration file](../reference/config_file.md):
-
-    ```shell
-    (umask 077 && sqlite3 /var/lib/mocn/mocn.db ".backup mocn-backup.db")
-    ```
-
-=== "Docker"
-
-    In the directory of `docker-compose.yaml`, back up the database in the `ella-mocn-data` volume:
-
-    ```shell
-    D="$(docker volume inspect -f '{{.Mountpoint}}' ella-mocn_ella-mocn-data)"
-    sudo sh -c "umask 077 && sqlite3 '$D/mocn.db' '.backup mocn-backup.db'"
-    ```
-
-## Restore
-
-=== "Snap"
-
-    1. Stop Ella MOCN:
-
-        ```shell
-        sudo snap stop ella-mocn.mocnd
-        ```
-
-    2. Replace the database with the backup:
-
-        ```shell
-        sudo rm -f /var/snap/ella-mocn/common/mocn.db-wal /var/snap/ella-mocn/common/mocn.db-shm
-        sudo cp mocn-backup.db /var/snap/ella-mocn/common/mocn.db
-        ```
-
-    3. Start Ella MOCN:
-
-        ```shell
-        sudo snap start ella-mocn.mocnd
-        ```
-
-=== "Source"
-
-    1. Stop Ella MOCN.
-    2. Replace the database with the backup:
-
-        ```shell
-        rm -f /var/lib/mocn/mocn.db-wal /var/lib/mocn/mocn.db-shm
-        cp mocn-backup.db /var/lib/mocn/mocn.db
-        ```
-
-    3. Start Ella MOCN.
+    Copy `encryption.key`, in the directory of `db.path` in the [configuration file](../reference/config_file.md).
 
 === "Docker"
 
     In the directory of `docker-compose.yaml`:
 
-    1. Stop Ella MOCN:
+    ```shell
+    docker compose cp ella-mocn:/data/encryption.key encryption.key
+    ```
+
+=== "Kubernetes"
+
+    ```shell
+    kubectl get secret ella-mocn-encryption -n ella -o jsonpath='{.data.key}' | base64 -d > encryption.key
+    ```
+
+With an HSM, keep a copy of the key on another HSM.
+
+## Back up
+
+On Kubernetes, first open the API with `kubectl -n ella port-forward service/ella-mocn 5030:5030`, and use `localhost` as `<host-ip>`.
+
+1. Create an API token for an admin: in **Users**, open the user, and in **API Tokens**, click **Create Token**.
+
+2. Download a backup:
+
+    ```shell
+    curl -OJ http://<host-ip>:5030/api/v1/backup \
+      -H "Authorization: Bearer ellamocn_..."
+    ```
+
+    This saves `mocn-backup-<time>.tar.gz`.
+
+## Restore
+
+1. Log in as an admin, and keep the token:
+
+    ```shell
+    TOKEN=$(curl -s http://<host-ip>:5030/api/v1/auth/login \
+      -H "Content-Type: application/json" \
+      -d '{"email": "admin@example.com", "password": "..."}' | jq -r .result.token)
+    ```
+
+2. Restore the backup:
+
+    ```shell
+    curl http://<host-ip>:5030/api/v1/restore \
+      -H "Authorization: Bearer $TOKEN" \
+      -H "Content-Type: application/gzip" \
+      --data-binary @mocn-backup-<time>.tar.gz
+    ```
+
+A backup taken before a [change of encryption key](change_the_encryption_key.md) needs the old key as `encryption.previous_key`.
+
+## Disaster recovery
+
+Use this procedure when the host or the data of Ella MOCN was lost.
+
+1. Install Ella MOCN on a new host, as in [Install](install.md), with the saved encryption key in place before its first start:
+
+    === "Snap"
 
         ```shell
-        docker compose stop ella-mocn
+        sudo install -m 0600 encryption.key /var/snap/ella-mocn/common/encryption.key
         ```
 
-    2. Replace the database with the backup:
+    === "Binary or Source"
+
+        Copy `encryption.key`, with mode `0600`, into the directory of `db.path`.
+
+    === "Docker"
 
         ```shell
+        docker volume create ella-mocn_ella-mocn-data
         D="$(docker volume inspect -f '{{.Mountpoint}}' ella-mocn_ella-mocn-data)"
-        sudo rm -f "$D/mocn.db-wal" "$D/mocn.db-shm"
-        sudo cp mocn-backup.db "$D/mocn.db"
+        sudo install -m 0600 encryption.key "$D/encryption.key"
         ```
 
-    3. Start Ella MOCN:
+    === "Kubernetes"
 
         ```shell
-        docker compose start ella-mocn
+        kubectl create secret generic ella-mocn-encryption -n ella --from-file=key=encryption.key
         ```
+
+2. Open the UI and initialize it with a temporary user.
+3. Restore the backup with that user, as in [Restore](#restore).

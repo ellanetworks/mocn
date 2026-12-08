@@ -6,7 +6,7 @@ description: RESTful API reference for initializing Ella MOCN.
 
 ## Initialize Ella MOCN
 
-This path creates the first user, an Admin, and logs it in: it returns an access token and sets the session cookie, as [log in](auth.md#log-in) does.
+This path creates the first user, an Admin, and logs it in.
 
 | Method | Path           |
 | ------ | -------------- |

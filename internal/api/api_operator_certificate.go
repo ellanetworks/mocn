@@ -78,7 +78,7 @@ func installIPsecCertificate(a *auth) http.Handler {
 			return
 		}
 
-		o, ok := lookupOperator(w, r, cfg)
+		o, ok := lookupOperatorSecrets(w, r, cfg)
 		if !ok {
 			return
 		}
@@ -189,7 +189,7 @@ func createIPsecCSR(a *auth) http.Handler {
 			return
 		}
 
-		o, ok := lookupOperator(w, r, cfg)
+		o, ok := lookupOperatorSecrets(w, r, cfg)
 		if !ok {
 			return
 		}
@@ -258,7 +258,7 @@ func deleteIPsecCSR(a *auth) http.Handler {
 	cfg := a.cfg
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		o, ok := lookupOperator(w, r, cfg)
+		o, ok := lookupOperatorSecrets(w, r, cfg)
 		if !ok {
 			return
 		}

@@ -27,3 +27,15 @@ Ella MOCN should work on most Kubernetes distributions. It has been validated on
 | **Pod Security** | `privileged` |
 | **Capabilities** | `NET_ADMIN` and `NET_BIND_SERVICE`, plus `BPF`, `PERFMON` and `NET_RAW` with user-plane aggregation |
 | **Storage** | A default StorageClass with `ReadWriteOnce` volumes |
+
+## HSMs
+
+Ella MOCN should work with most PKCS#11 HSMs. It has been validated on:
+
+| HSM | Mode | Mechanisms |
+|-----|------|------------|
+| **AWS CloudHSM** | FIPS | `aes-gcm`, `rsa-oaep` |
+| **Google Cloud HSM** | — | `rsa-oaep` |
+| **Thales Luna Cloud HSM** | FIPS | `aes-gcm`, `rsa-oaep` |
+| **YubiHSM 2** | — | `rsa-oaep` |
+| **SoftHSM** | — | `aes-gcm` |

@@ -25,6 +25,8 @@ tags:
   - name: UE connections
   - name: Users
   - name: Single sign-on
+  - name: Encryption
+  - name: Backup
   - name: Status
   - name: Metrics
   - name: Profiling
@@ -836,6 +838,91 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  /api/v1/encryption/rotate:
+    post:
+      tags: [Encryption]
+      operationId: rotateEncryptionKeys
+      summary: Rotate the encryption keys
+      description: >-
+        Creates new data keys. Stored secrets are re-encrypted with them in the background, then the old data keys are
+        deleted. Needs the Admin role and a login: an API token gets 403. 409 while an encryption key change is in
+        progress. 503 while the encryption keys are locked.
+      responses:
+        "200":
+          $ref: "#/components/responses/Success"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/v1/backup:
+    get:
+      tags: [Backup]
+      operationId: backup
+      summary: Back up the database
+      description: >-
+        Returns a gzipped tar archive with manifest.json, SHA256SUMS and mocn.db. Secrets in it are encrypted. It
+        leaves out the encryption key, the key that signs logins and the single sign-on cookie key. Needs the Admin
+        role. 503 while the encryption keys are locked.
+      responses:
+        "200":
+          description: The backup.
+          headers:
+            Content-Disposition:
+              description: The file name, such as mocn-backup-20261104T120000Z.tar.gz.
+              schema:
+                type: string
+          content:
+            application/gzip:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/v1/restore:
+    post:
+      tags: [Backup]
+      operationId: restore
+      summary: Restore a backup
+      description: >-
+        Replaces every operator, radio, user and setting with those of a backup from GET /api/v1/backup. The node keeps
+        its encryption keys, the key that signs logins and the single sign-on cookie key. Needs the Admin role and a
+        login: an API token gets 403. 400 when the archive is invalid. 409 when no configured encryption key opens the
+        backup: configure its key as encryption.previous_key. 503 while the encryption keys are locked.
+      requestBody:
+        required: true
+        content:
+          application/gzip:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          $ref: "#/components/responses/Success"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
   /api/v1/users:
     get:
       tags: [Users]
@@ -1549,7 +1636,7 @@ components:
                 $ref: "#/components/schemas/ReadinessCheck"
     Status:
       type: object
-      required: [version, revision, initialized, user_plane_aggregation]
+      required: [version, revision, initialized, user_plane_aggregation, encryption_key, encryption_locked]
       properties:
         version:
           type: string
@@ -1563,6 +1650,13 @@ components:
         user_plane_aggregation:
           type: boolean
           description: Whether operators can use user-plane aggregation (ran.user_plane.enabled in the configuration file).
+        encryption_key:
+          type: string
+          enum: [file, pkcs11]
+          description: Where the encryption key is (encryption.key.type in the configuration file).
+        encryption_locked:
+          type: boolean
+          description: Whether the node cannot use its encryption key, and so cannot read or write secrets.
     LoginParams:
       type: object
       required: [email, password]

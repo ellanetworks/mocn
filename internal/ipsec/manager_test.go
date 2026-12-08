@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/ellanetworks/mocn/internal/db"
+	"github.com/ellanetworks/mocn/internal/encryption"
 	"github.com/ellanetworks/mocn/internal/pki"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/strongswan/govici/vici"
@@ -956,23 +957,25 @@ func TestAuthSwitchReloadsPSK(t *testing.T) {
 	}
 }
 
-func TestStaleResultAfterReset(t *testing.T) {
+func TestResetDuringAttempt(t *testing.T) {
 	t.Parallel()
 
 	h := newHarness(t, pskOperator(1, "A", "203.0.113.1", "10.45.0.0/16"))
-	h.f.succeeds = func(string) (bool, []string) { return false, []string{"retransmit 3 of request with message ID 0"} }
 	h.pass(t)
-
-	r := <-h.m.results
+	h.f.takeCalls()
 
 	if err := h.m.reset(t.Context(), h.main, 1); err != nil {
 		t.Fatal(err)
 	}
 
-	h.m.result(t.Context(), r)
+	if calls := h.f.takeCalls(); slices.ContainsFunc(calls, func(c string) bool { return strings.HasPrefix(c, "terminate") }) {
+		t.Fatalf("reset terminated the attempt in flight: %q", calls)
+	}
 
-	if s := h.status(t, 1); s.Error != "" || h.m.tunnels[1].next != 0 {
-		t.Fatalf("status = %+v", s)
+	h.settle(t)
+
+	if s := h.status(t, 1); s.State != StateUp {
+		t.Fatalf("after reset = %+v", s)
 	}
 }
 
@@ -1050,5 +1053,27 @@ func TestPSKOwnersFollowLocalID(t *testing.T) {
 
 	if got := h.f.shared["mocn-1"].Get("owners"); !reflect.DeepEqual(got, []string{"203.0.113.1", "a.neutralhost.example"}) {
 		t.Fatalf("owners = %v", got)
+	}
+}
+
+func TestATunnelWithoutItsSecretFails(t *testing.T) {
+	t.Parallel()
+
+	o := pskOperator(3, "A", "203.0.113.1", "10.45.0.0/16")
+	o.IPsec.PSK, o.SecretsErr = "", encryption.ErrLocked
+
+	if _, err := tunnelOf(o); !errors.Is(err, encryption.ErrLocked) {
+		t.Fatalf("tunnelOf without the PSK = %v", err)
+	}
+
+	p := newTestPKI(t)
+	o.IPsec.Auth, o.IPsec.SeGWID = db.IPsecCertificate, "CN=Operator CA"
+	o.IPsec.OperatorCA = pki.EncodeChain([]*x509.Certificate{p.ca})
+	o.Certificate = &db.OperatorCertificate{
+		Origin: db.CertificateImported, Chain: pki.EncodeChain([]*x509.Certificate{p.leaf}),
+	}
+
+	if _, err := tunnelOf(o); !errors.Is(err, encryption.ErrLocked) {
+		t.Fatalf("tunnelOf without the private key = %v", err)
 	}
 }

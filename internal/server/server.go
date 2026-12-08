@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -16,6 +17,8 @@ import (
 	"github.com/ellanetworks/mocn/internal/api"
 	"github.com/ellanetworks/mocn/internal/config"
 	"github.com/ellanetworks/mocn/internal/db"
+	"github.com/ellanetworks/mocn/internal/encryption"
+	"github.com/ellanetworks/mocn/internal/encryption/keymanager"
 	"github.com/ellanetworks/mocn/internal/gtpu"
 	"github.com/ellanetworks/mocn/internal/ipsec"
 	"github.com/ellanetworks/mocn/internal/metrics"
@@ -54,6 +57,7 @@ type Config struct {
 	BcryptCost     int
 	Telemetry      config.Telemetry
 	UserPlane      config.UserPlane
+	Encryption     config.Encryption
 	TracerProvider trace.TracerProvider
 	Logger         *slog.Logger
 }
@@ -96,8 +100,12 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		}
 	}()
 
-	secrets, err := database.InitSecrets(ctx)
-	if err != nil {
+	keys := keymanager.New(database, keyManagerConfig(cfg.Encryption, cfg.DBPath, cfg.Logger))
+	keys.Start(ctx)
+
+	var secrets secretsHolder
+
+	if err := secrets.load(ctx, database); err != nil && !errors.Is(err, encryption.ErrLocked) {
 		return fmt.Errorf("read the secrets: %w", err)
 	}
 
@@ -153,6 +161,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	gateways.Go(func() { ngGateway.Run(gatewayCtx) })
 	gateways.Go(func() { tunnels.Run(gatewayCtx) })
 	gateways.Go(func() { charon.Run(gatewayCtx) })
+	gateways.Go(func() { keys.Run(gatewayCtx) })
 
 	defer func() {
 		stopGateways()
@@ -161,15 +170,37 @@ func Run(ctx context.Context, cfg Config) (err error) {
 
 	store := reconciling{DB: database, gateways: []reconciler{tunnels, userPlane, s1Gateway, ngGateway}, logger: cfg.Logger}
 
+	liveOIDC := oidc.NewLive(database, oidcSettings)
+
+	refresh := func(ctx context.Context) {
+		if err := secrets.load(ctx, database); err != nil {
+			cfg.Logger.WarnContext(ctx, "failed to read the secrets", slog.Any("error", err))
+		}
+
+		if err := reloadOIDC(ctx, database, liveOIDC); err != nil {
+			cfg.Logger.WarnContext(ctx, "failed to read the OIDC settings", slog.Any("error", err))
+		}
+
+		store.reconcile(ctx)
+	}
+
+	keys.OnChange(func(bool) { refresh(gatewayCtx) })
+
+	encryptionSvc := &encryptionService{
+		db: database, keys: keys, scratch: filepath.Join(filepath.Dir(cfg.DBPath), "scratch"), now: time.Now,
+		logger: cfg.Logger, changed: refresh,
+	}
+
 	srv := &http.Server{
 		Handler: api.NewHandler(api.Config{
-			Frontend:       cfg.Frontend,
-			Ready:          readiness(database, cfg.Logger),
-			Metrics:        newRegistry(database, requests, append(m.Collectors(s1Gateway, ngGateway), append(plane.Collectors(), tunnels)...)),
+			Frontend: cfg.Frontend,
+			Ready:    readiness(database, cfg.Logger),
+			Metrics: newRegistry(database, requests, append(append(m.Collectors(s1Gateway, ngGateway),
+				append(plane.Collectors(), tunnels)...), keys.Collectors()...)),
 			Requests:       requests,
 			Auth:           database,
-			OIDC:           oidc.NewLive(database, oidcSettings),
-			OIDCCookieKey:  func() []byte { return secrets.OIDCCookieKey },
+			OIDC:           liveOIDC,
+			OIDCCookieKey:  secrets.cookieKey,
 			Operators:      store,
 			RadioAllowlist: store,
 			Certificates:   store,
@@ -179,7 +210,9 @@ func Run(ctx context.Context, cfg Config) (err error) {
 			S1:             s1Gateway,
 			NG:             ngGateway,
 			SecureCookie:   cfg.TLS != nil,
-			JWTSecret:      func() []byte { return secrets.JWT },
+			JWTSecret:      secrets.jwt,
+			Encryption:     encryptionSvc,
+			EncryptionKey:  cfg.Encryption.Key.Type,
 			BcryptCost:     cfg.BcryptCost,
 			TracerProvider: tp,
 			Now:            time.Now,
