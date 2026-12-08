@@ -2,69 +2,66 @@ package db
 
 import (
 	"context"
-	"crypto/rand"
-	"database/sql"
-	"errors"
 	"fmt"
+
+	"github.com/ellanetworks/mocn/internal/encryption"
 )
 
-const (
-	jwtSecretLength     = 32
-	oidcCookieKeyLength = 32
-)
+const secretLength = 32
 
 type Secrets struct {
 	JWT           []byte
 	OIDCCookieKey []byte
 }
 
-func (d *DB) InitSecrets(ctx context.Context) (_ Secrets, err error) {
-	ctx, done := d.observe(ctx, "InitSecrets", poolWrite)
+func (d *DB) Secrets(ctx context.Context) (_ Secrets, err error) {
+	ctx, done := d.observe(ctx, "Secrets", poolRead)
 	defer done(&err)
 
-	s, err := readSecrets(ctx, d.reader())
-	if err == nil {
-		return s, nil
+	if !d.unlocked() {
+		return Secrets{}, encryption.ErrLocked
 	}
 
-	if !errors.Is(err, sql.ErrNoRows) {
+	var raw Secrets
+
+	if err := d.reader().QueryRowContext(ctx, `SELECT j.secret, o.key FROM jwt_secret j, oidc_cookie_key o
+		WHERE j.id = 1 AND o.id = 1`).Scan(&raw.JWT, &raw.OIDCCookieKey); err != nil {
 		return Secrets{}, fmt.Errorf("read secrets: %w", err)
 	}
 
-	candidate := Secrets{JWT: make([]byte, jwtSecretLength), OIDCCookieKey: make([]byte, oidcCookieKeyLength)}
-	_, _ = rand.Read(candidate.JWT)
-	_, _ = rand.Read(candidate.OIDCCookieKey)
+	var plain Secrets
 
-	return write(ctx, d, "init secrets", func(tx querier) (Secrets, error) {
-		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO jwt_secret (id, secret) VALUES (1, ?)`,
-			candidate.JWT); err != nil {
-			return Secrets{}, err
+	for _, k := range []struct {
+		at     encryption.Location
+		length int
+		raw    []byte
+		out    *[]byte
+	}{
+		{jwtSecretAt, secretLength, raw.JWT, &plain.JWT},
+		{cookieKeyAt, secretLength, raw.OIDCCookieKey, &plain.OIDCCookieKey},
+	} {
+		v, err := d.openSecret(k.raw, k.at)
+		if err != nil {
+			return Secrets{}, fmt.Errorf("read the %s: %w", k.at.Table, err)
 		}
 
-		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO oidc_cookie_key (id, key) VALUES (1, ?)`,
-			candidate.OIDCCookieKey); err != nil {
-			return Secrets{}, err
+		if len(v) != k.length {
+			return Secrets{}, fmt.Errorf("read the %s: %w: %d bytes, want %d", k.at.Table, encryption.ErrMalformed,
+				len(v), k.length)
 		}
 
-		return readSecrets(ctx, tx)
-	})
+		*k.out = v
+	}
+
+	return plain, nil
 }
 
 func (d *DB) JWTSecret(ctx context.Context) ([]byte, error) {
-	s, err := d.InitSecrets(ctx)
+	s, err := d.Secrets(ctx)
 	return s.JWT, err
 }
 
 func (d *DB) OIDCCookieKey(ctx context.Context) ([]byte, error) {
-	s, err := d.InitSecrets(ctx)
+	s, err := d.Secrets(ctx)
 	return s.OIDCCookieKey, err
-}
-
-func readSecrets(ctx context.Context, q querier) (Secrets, error) {
-	var s Secrets
-
-	err := q.QueryRowContext(ctx, `SELECT j.secret, o.key FROM jwt_secret j, oidc_cookie_key o
-		WHERE j.id = 1 AND o.id = 1`).Scan(&s.JWT, &s.OIDCCookieKey)
-
-	return s, err
 }

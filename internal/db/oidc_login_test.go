@@ -409,8 +409,10 @@ func TestMigrationFromV1DropsRolePinned(t *testing.T) {
 		t.Fatalf("user after the migration = %+v, %v", pinned, err)
 	}
 
-	s, err := d.InitSecrets(ctx)
-	if err != nil || !bytes.Equal(s.JWT, make([]byte, 32)) || len(s.OIDCCookieKey) != oidcCookieKeyLength {
+	unlockTestDB(t, d)
+
+	s, err := d.Secrets(ctx)
+	if err != nil || !bytes.Equal(s.JWT, make([]byte, 32)) || len(s.OIDCCookieKey) != secretLength {
 		t.Fatalf("secrets after the migration = %+v, %v, want the JWT secret kept and a cookie key", s, err)
 	}
 

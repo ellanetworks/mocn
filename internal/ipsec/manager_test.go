@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/ellanetworks/mocn/internal/db"
+	"github.com/ellanetworks/mocn/internal/encryption"
 	"github.com/ellanetworks/mocn/internal/pki"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/strongswan/govici/vici"
@@ -1050,5 +1051,27 @@ func TestPSKOwnersFollowLocalID(t *testing.T) {
 
 	if got := h.f.shared["mocn-1"].Get("owners"); !reflect.DeepEqual(got, []string{"203.0.113.1", "a.neutralhost.example"}) {
 		t.Fatalf("owners = %v", got)
+	}
+}
+
+func TestATunnelWithoutItsSecretFails(t *testing.T) {
+	t.Parallel()
+
+	o := pskOperator(3, "A", "203.0.113.1", "10.45.0.0/16")
+	o.IPsec.PSK, o.SecretsErr = "", encryption.ErrLocked
+
+	if _, err := tunnelOf(o); !errors.Is(err, encryption.ErrLocked) {
+		t.Fatalf("tunnelOf without the PSK = %v", err)
+	}
+
+	p := newTestPKI(t)
+	o.IPsec.Auth, o.IPsec.SeGWID = db.IPsecCertificate, "CN=Operator CA"
+	o.IPsec.OperatorCA = pki.EncodeChain([]*x509.Certificate{p.ca})
+	o.Certificate = &db.OperatorCertificate{
+		Origin: db.CertificateImported, Chain: pki.EncodeChain([]*x509.Certificate{p.leaf}),
+	}
+
+	if _, err := tunnelOf(o); !errors.Is(err, encryption.ErrLocked) {
+		t.Fatalf("tunnelOf without the private key = %v", err)
 	}
 }

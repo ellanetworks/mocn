@@ -38,6 +38,8 @@ type Config struct {
 	S1             S1View
 	NG             NGView
 	JWTSecret      func() []byte
+	Encryption     Encryption
+	EncryptionKey  string
 	SecureCookie   bool
 	BcryptCost     int
 	TracerProvider trace.TracerProvider
@@ -185,6 +187,10 @@ func routes(cfg Config, a *auth) []route {
 		{"GET /api/v1/radio-allowlist/{ref}", permReadOperators, getAllowedRadio(cfg)},
 		{"PUT /api/v1/radio-allowlist/{ref}", permUpdateRadioAllowlist, updateAllowedRadio(a)},
 		{"DELETE /api/v1/radio-allowlist/{ref}", permUpdateRadioAllowlist, deleteAllowedRadio(a)},
+
+		{"POST /api/v1/encryption/rotate", permManageUsers, a.needsLogin(rotateEncryptionKeys(a))},
+		{"GET /api/v1/backup", permManageUsers, backup(a)},
+		{"POST /api/v1/restore", permManageUsers, a.needsLogin(restore(a))},
 
 		{"GET /api/v1/users", permManageUsers, a.needsLogin(listUsers(a))},
 		{"POST /api/v1/users", permManageUsers, a.needsLogin(createUser(a))},

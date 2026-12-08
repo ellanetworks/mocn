@@ -354,6 +354,10 @@ func keepPSK(o, old *db.Operator) error {
 		return nil
 	}
 
+	if old != nil && old.IPsec != nil && old.IPsec.PSK == "" && old.SecretsErr != nil {
+		return old.SecretsErr
+	}
+
 	if old == nil || old.IPsec == nil || old.IPsec.PSK == "" {
 		return errPSKRequired
 	}

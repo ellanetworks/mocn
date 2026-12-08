@@ -2,9 +2,12 @@ package db
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/ellanetworks/mocn/internal/encryption"
 )
 
 type OIDC struct {
@@ -13,6 +16,7 @@ type OIDC struct {
 	Issuer               string
 	ClientID             string
 	ClientSecret         string
+	ClientSecretLocked   bool
 	DisplayName          string
 	Scopes               []string
 	SessionLifetime      time.Duration
@@ -33,15 +37,31 @@ func (d *DB) GetOIDC(ctx context.Context) (_ OIDC, err error) {
 
 	var (
 		o        OIDC
+		secret   []byte
 		scopes   string
 		lifetime int64
 	)
 
-	if err := d.reader().QueryRowContext(ctx, `SELECT enabled, external_url, issuer, client_id, client_secret,
-		display_name, scopes, session_lifetime, trust_unverified_email, ca_certificate, groups_claim
-		FROM oidc WHERE id = 1`).Scan(&o.Enabled, &o.ExternalURL, &o.Issuer, &o.ClientID, &o.ClientSecret,
+	if err := d.reader().QueryRowContext(ctx, `SELECT enabled, external_url, issuer, client_id,
+		CAST(client_secret AS BLOB), display_name, scopes, session_lifetime, trust_unverified_email, ca_certificate,
+		groups_claim FROM oidc WHERE id = 1`).Scan(&o.Enabled, &o.ExternalURL, &o.Issuer, &o.ClientID, &secret,
 		&o.DisplayName, &scopes, &lifetime, &o.TrustUnverifiedEmail, &o.CACertificate, &o.GroupsClaim); err != nil {
 		return OIDC{}, fmt.Errorf("get OIDC: %w", err)
+	}
+
+	if len(secret) > 0 {
+		plaintext, err := d.openSecret(secret, clientSecretAt)
+
+		switch {
+		case errors.Is(err, encryption.ErrLocked):
+			o.ClientSecretLocked = true
+		case err != nil && d.leaveOut(err):
+		case err != nil:
+			return OIDC{}, fmt.Errorf("get OIDC: the client secret: %w", err)
+		default:
+			o.ClientSecret = string(plaintext)
+			clear(plaintext)
+		}
 	}
 
 	o.Scopes = strings.Fields(scopes)
@@ -78,10 +98,21 @@ func (d *DB) UpdateOIDC(ctx context.Context, o OIDC) (err error) {
 	ctx, done := d.observe(ctx, "UpdateOIDC", poolWrite)
 	defer done(&err)
 
-	return d.exec(ctx, "update OIDC", func(tx querier) error { return updateOIDC(ctx, tx, o) })
+	var secret any = ""
+
+	if o.ClientSecret != "" {
+		sealed, err := d.sealSecret([]byte(o.ClientSecret), clientSecretAt)
+		if err != nil {
+			return fmt.Errorf("update OIDC: %w", err)
+		}
+
+		secret = sealed
+	}
+
+	return d.exec(ctx, "update OIDC", func(tx querier) error { return updateOIDC(ctx, tx, o, secret) })
 }
 
-func updateOIDC(ctx context.Context, tx querier, o OIDC) error {
+func updateOIDC(ctx context.Context, tx querier, o OIDC, secret any) error {
 	var issuer string
 	if err := tx.QueryRowContext(ctx, `SELECT issuer FROM oidc WHERE id = 1`).Scan(&issuer); err != nil {
 		return err
@@ -90,7 +121,7 @@ func updateOIDC(ctx context.Context, tx querier, o OIDC) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE oidc SET enabled = ?, external_url = ?, issuer = ?, client_id = ?,
 		client_secret = ?, display_name = ?, scopes = ?, session_lifetime = ?, trust_unverified_email = ?,
 		ca_certificate = ?, groups_claim = ? WHERE id = 1`, o.Enabled, o.ExternalURL, o.Issuer, o.ClientID,
-		o.ClientSecret, o.DisplayName, strings.Join(o.Scopes, " "), int64(o.SessionLifetime),
+		secret, o.DisplayName, strings.Join(o.Scopes, " "), int64(o.SessionLifetime),
 		o.TrustUnverifiedEmail, o.CACertificate, o.GroupsClaim); err != nil {
 		return err
 	}

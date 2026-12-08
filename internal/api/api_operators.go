@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ellanetworks/mocn/internal/db"
+	"github.com/ellanetworks/mocn/internal/encryption"
 	"github.com/ellanetworks/mocn/internal/gtpu"
 	"github.com/ellanetworks/mocn/internal/ipsec"
 )
@@ -153,8 +154,13 @@ func updateOperator(a *auth) http.Handler {
 
 		pskSent := o.IPsec != nil && o.IPsec.PSK != ""
 
-		if err := keepPSK(&o, &old); err != nil {
+		if err := keepPSK(&o, &old); errors.Is(err, errPSKRequired) {
 			writeError(r.Context(), w, http.StatusBadRequest, err.Error(), nil, cfg.Logger)
+			return
+		} else if err != nil {
+			writeError(r.Context(), w, http.StatusInternalServerError, "Failed to read the operator's pre-shared key", err,
+				cfg.Logger)
+
 			return
 		}
 
@@ -204,6 +210,18 @@ func deleteOperator(a *auth) http.Handler {
 		a.audit(r, "delete_operator", p.Email, "Operator "+o.Name+" deleted")
 		writeResponse(r.Context(), w, successResponse{Message: "Operator deleted successfully"}, http.StatusOK, cfg.Logger)
 	})
+}
+
+func lookupOperatorSecrets(w http.ResponseWriter, r *http.Request, cfg Config) (db.Operator, bool) {
+	o, ok := lookupOperator(w, r, cfg)
+	if ok && errors.Is(o.SecretsErr, encryption.ErrLocked) {
+		writeError(r.Context(), w, http.StatusInternalServerError, "Failed to read the operator's keys", o.SecretsErr,
+			cfg.Logger)
+
+		return db.Operator{}, false
+	}
+
+	return o, ok
 }
 
 func lookupOperator(w http.ResponseWriter, r *http.Request, cfg Config) (db.Operator, bool) {

@@ -57,6 +57,8 @@ func TestUpdateOIDCPersists(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	unlockTestDB(t, d)
+
 	want := testOIDC()
 	if err := d.UpdateOIDC(ctx, want); err != nil {
 		t.Fatalf("UpdateOIDC: %v", err)
@@ -69,6 +71,8 @@ func TestUpdateOIDCPersists(t *testing.T) {
 	if d, err = Open(ctx, path); err != nil {
 		t.Fatal(err)
 	}
+
+	unlockTestDB(t, d)
 
 	t.Cleanup(func() { _ = d.Close() })
 
@@ -196,6 +200,8 @@ func TestOIDCCookieKeySurvivesReopening(t *testing.T) {
 			t.Fatal(err)
 		}
 
+		unlockTestDB(t, d)
+
 		key, err := d.OIDCCookieKey(ctx)
 		if err != nil {
 			t.Fatalf("OIDCCookieKey: %v", err)
@@ -217,7 +223,7 @@ func TestOIDCCookieKeySurvivesReopening(t *testing.T) {
 		}
 	}
 
-	if len(keys[0]) != oidcCookieKeyLength || !bytes.Equal(keys[0], keys[1]) {
-		t.Fatalf("keys %x and %x, want the same %d bytes", keys[0], keys[1], oidcCookieKeyLength)
+	if len(keys[0]) != secretLength || !bytes.Equal(keys[0], keys[1]) {
+		t.Fatalf("keys %x and %x, want the same %d bytes", keys[0], keys[1], secretLength)
 	}
 }

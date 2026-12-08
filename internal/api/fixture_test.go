@@ -14,6 +14,7 @@ import (
 
 	"github.com/ellanetworks/mocn/internal/api"
 	"github.com/ellanetworks/mocn/internal/db"
+	"github.com/ellanetworks/mocn/internal/db/dbtest"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -61,6 +62,8 @@ func openStore(t *testing.T, opts ...db.Option) *db.DB {
 	}
 
 	t.Cleanup(func() { _ = store.Close() })
+
+	dbtest.Unlock(t, store)
 
 	return store
 }

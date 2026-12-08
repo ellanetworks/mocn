@@ -8,7 +8,9 @@ import (
 	"net/url"
 	"os"
 	"syscall"
+	"time"
 
+	"github.com/ellanetworks/mocn/internal/encryption"
 	"github.com/mattn/go-sqlite3"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -33,6 +35,8 @@ type DB struct {
 	path        string
 	metrics     metrics
 	tracer      trace.Tracer
+	keys        *encryption.Keys
+	now         func() time.Time
 }
 
 const readConns = 8
@@ -249,6 +253,23 @@ var migrations = []string{
 		CHECK ((csr_private_key IS NULL) = (csr IS NULL)),
 		CHECK (chain IS NOT NULL OR csr IS NOT NULL)
 	);`,
+	`CREATE TABLE encryption_root_wraps (
+		fingerprint TEXT PRIMARY KEY CHECK (fingerprint != ''),
+		key_type TEXT NOT NULL CHECK (key_type != ''),
+		mechanism TEXT NOT NULL CHECK (mechanism != ''),
+		wrapped_root BLOB NOT NULL CHECK (length(wrapped_root) > 0)
+	) WITHOUT ROWID;
+	CREATE TABLE encryption_keyring (
+		id INTEGER PRIMARY KEY CHECK (id = 1),
+		keyring_id BLOB NOT NULL CHECK (length(keyring_id) = 16),
+		active_term INTEGER NOT NULL CHECK (active_term BETWEEN 1 AND 4294967295),
+		sealed BLOB NOT NULL CHECK (length(sealed) > 0)
+	);
+	CREATE TABLE encryption_terms (
+		term INTEGER PRIMARY KEY CHECK (term BETWEEN 1 AND 4294967295),
+		upgrade BLOB CHECK (upgrade IS NULL OR length(upgrade) > 0),
+		created_at INTEGER NOT NULL
+	);`,
 }
 
 func Open(ctx context.Context, path string, opts ...Option) (*DB, error) {
@@ -256,7 +277,7 @@ func Open(ctx context.Context, path string, opts ...Option) (*DB, error) {
 		return nil, fmt.Errorf("open database: %w", err)
 	}
 
-	d := &DB{path: path, metrics: newMetrics(), tracer: noopTracer()}
+	d := &DB{path: path, metrics: newMetrics(), tracer: noopTracer(), now: time.Now}
 
 	for _, o := range opts {
 		o(d)

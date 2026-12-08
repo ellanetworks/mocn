@@ -3,8 +3,11 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
+
+	"github.com/ellanetworks/mocn/internal/encryption"
 )
 
 type response struct {
@@ -20,6 +23,14 @@ func writeResponse(ctx context.Context, w http.ResponseWriter, v any, status int
 }
 
 func writeError(ctx context.Context, w http.ResponseWriter, status int, message string, err error, logger *slog.Logger) {
+	if status == http.StatusInternalServerError && errors.Is(err, encryption.ErrLocked) {
+		logger.WarnContext(ctx, message, slog.Any("error", err))
+		w.Header().Set("Retry-After", "5")
+		writeJSON(ctx, w, ErrorResponse{Error: "The encryption keys are locked"}, http.StatusServiceUnavailable, logger)
+
+		return
+	}
+
 	if status >= http.StatusInternalServerError {
 		logger.ErrorContext(ctx, message, slog.Any("error", err))
 	} else {
