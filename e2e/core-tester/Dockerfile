@@ -1,5 +1,5 @@
 FROM golang:1.27-trixie AS fetch
-ARG CORE_COMMIT=fe7e801104b42149da4c491dcfb7e5aa4302858c
+ARG CORE_COMMIT=b4fb4a7fecfd6406ff1e91ebf5d78d5e3dca02a5
 WORKDIR /src
 RUN git init -q . \
  && git remote add origin https://github.com/ellanetworks/core.git \
