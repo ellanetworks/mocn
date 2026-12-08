@@ -23,6 +23,9 @@ const (
 
 	Received = "received"
 	Sent     = "sent"
+
+	Uplink   = "uplink"
+	Downlink = "downlink"
 )
 
 type Message struct {
@@ -51,6 +54,7 @@ type Filter struct {
 	Protocol    string
 	Side        string
 	Direction   string
+	Flow        string
 	MessageType string
 	RadioRef    string
 	OperatorID  int64
@@ -443,6 +447,13 @@ func (f Filter) where() (string, []any) {
 		if c.value != "" {
 			add("m."+c.column+" = ?", c.value)
 		}
+	}
+
+	switch f.Flow {
+	case Uplink:
+		add("((m.side = ? AND m.direction = ?) OR (m.side = ? AND m.direction = ?))", Radio, Received, Core, Sent)
+	case Downlink:
+		add("((m.side = ? AND m.direction = ?) OR (m.side = ? AND m.direction = ?))", Core, Received, Radio, Sent)
 	}
 
 	if f.RadioRef != "" {

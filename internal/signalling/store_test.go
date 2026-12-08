@@ -123,6 +123,37 @@ func TestListFilters(t *testing.T) {
 	}
 }
 
+func TestListFiltersByFlow(t *testing.T) {
+	t.Parallel()
+
+	s := openStore(t)
+	seed(t, s)
+
+	if err := s.Insert(t.Context(), []Message{
+		msg(7, 0, t0.Add(3*time.Second), Core, Sent, "S1SetupRequest", "", 7),
+		msg(8, 0, t0.Add(4*time.Second), Radio, Sent, "ENBConfigurationUpdate", "enb-1", 0),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		flow string
+		want [][]int64
+	}{
+		{Uplink, [][]int64{{7}, {6}, {1, 2}}},
+		{Downlink, [][]int64{{8}, {3, 4, 5}}},
+	} {
+		groups, total, err := s.List(t.Context(), Filter{Flow: tc.flow}, 1, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if !equalIDs(ids(groups), tc.want) || total != len(tc.want) {
+			t.Errorf("%s: list = %v (total %d), want %v", tc.flow, ids(groups), total, tc.want)
+		}
+	}
+}
+
 func TestListPagesCountEveryMessage(t *testing.T) {
 	t.Parallel()
 

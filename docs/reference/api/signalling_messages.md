@@ -25,6 +25,7 @@ This path returns the signalling messages, newest first.
 | `protocol`     | string | `S1AP` or `NGAP`. |
 | `side`         | string | `radio` or `core`. |
 | `direction`    | string | `received` or `sent`. |
+| `flow`         | string | `uplink` (towards the operator) or `downlink` (towards the radio). |
 | `message_type` | string | Message type. |
 | `radio`        | string | [Ref](radios.md#radio-ref) of a radio. |
 | `operator`     | string | Name of an operator. |

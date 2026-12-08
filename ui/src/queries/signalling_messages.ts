@@ -42,6 +42,7 @@ export interface SignallingMessageFilter {
   protocol?: string;
   side?: Side;
   direction?: Direction;
+  flow?: "uplink" | "downlink";
   messageType?: string;
   radio?: string;
   operator?: string;
@@ -79,6 +80,7 @@ export const listSignallingMessages = ({
       protocol: filter.protocol,
       side: filter.side,
       direction: filter.direction,
+      flow: filter.flow,
       start: filter.start,
       end: filter.end,
       message_type: filter.messageType,

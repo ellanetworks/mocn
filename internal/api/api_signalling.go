@@ -314,6 +314,7 @@ func signallingFilter(r *http.Request, cfg Config) (signalling.Filter, error) {
 		{"protocol", &f.Protocol, []string{signalling.S1AP, signalling.NGAP}},
 		{"side", &f.Side, []string{signalling.Radio, signalling.Core}},
 		{"direction", &f.Direction, []string{signalling.Received, signalling.Sent}},
+		{"flow", &f.Flow, []string{signalling.Uplink, signalling.Downlink}},
 	} {
 		v := q.Get(e.name)
 		if v == "" {

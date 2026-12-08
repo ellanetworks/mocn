@@ -104,12 +104,9 @@ export const legGroups = (legs: SignallingMessageLeg[]): LegGroup[] => {
   });
 };
 
-export const FLOW_FILTERS: Record<
-  Flow,
-  { label: string; side: "radio" | "core" }
-> = {
-  uplink: { label: "Radio → Operator", side: "radio" },
-  downlink: { label: "Operator → Radio", side: "core" },
+export const FLOW_FILTERS: Record<Flow, { label: string }> = {
+  uplink: { label: "Radio → Operator" },
+  downlink: { label: "Operator → Radio" },
 };
 
 export const MESSAGE_TYPES_BY_PROTOCOL: Record<string, string[]> = {

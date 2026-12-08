@@ -107,7 +107,7 @@ func TestSignallingMessages(t *testing.T) {
 		t.Fatalf("filtered list = %d %s", code, result)
 	}
 
-	for _, query := range []string{"operator=nobody", "protocol=X2AP", "side=ue", "direction=up", "start=yesterday"} {
+	for _, query := range []string{"operator=nobody", "protocol=X2AP", "side=ue", "direction=up", "flow=sideways", "start=yesterday"} {
 		if code, _, msg := a.do(t, http.MethodGet, "/api/v1/signalling-messages?"+query, ""); code != http.StatusBadRequest {
 			t.Errorf("list with %s = %d %q, want 400", query, code, msg)
 		}

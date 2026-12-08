@@ -188,6 +188,27 @@ describe("SignallingMessages", () => {
     expect(screen.getByRole("combobox", { name: "Radio" })).toHaveValue(RADIO);
   });
 
+  it("filters by the direction in the list", async () => {
+    const fetch = serve();
+    renderAt("/signalling-messages");
+
+    await screen.findByRole("grid", { name: "Signalling messages" });
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Direction" }));
+    fireEvent.click(
+      within(screen.getByRole("listbox")).getByText("Radio → Operator"),
+    );
+
+    await waitFor(() => {
+      const last = fetch.mock.calls
+        .map(([u]) => new URL(String(u), "http://mocn.test"))
+        .filter((u) => u.pathname === "/api/v1/signalling-messages")
+        .at(-1);
+      expect(last?.searchParams.get("flow")).toBe("uplink");
+      expect(last?.searchParams.has("side")).toBe(false);
+      expect(last?.searchParams.has("direction")).toBe(false);
+    });
+  });
+
   it("opens a message with one tab per leg", async () => {
     serve();
     renderAt("/signalling-messages");

@@ -249,8 +249,7 @@ export default function SignallingMessages() {
   const filter = useMemo(
     () => ({
       protocol: protocol || undefined,
-      side: flow ? FLOW_FILTERS[flow].side : undefined,
-      direction: flow ? ("received" as const) : undefined,
+      flow: flow || undefined,
       messageType: effectiveType || undefined,
       radio: radio || undefined,
       operator: operator || undefined,
