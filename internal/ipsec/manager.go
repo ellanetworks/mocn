@@ -401,11 +401,17 @@ func (m *Manager) reset(ctx context.Context, c client, id int64) error {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 
+	st.retryAt, st.failures, st.lastError = time.Time{}, 0, ""
+
+	if st.attempting && st.status.State != StateUp {
+		return nil
+	}
+
 	if err := terminate(ctx, c, connName(id)); err != nil {
 		return err
 	}
 
-	st.addrs, st.next, st.retryAt, st.failures, st.lastError = nil, 0, time.Time{}, 0, ""
+	st.addrs, st.next = nil, 0
 	st.attempting, st.applied, st.connectingSince = false, "", time.Time{}
 	st.attemptSeq++
 	st.set(m.cfg.Now(), StateConnecting, netip.Addr{}, "", "")

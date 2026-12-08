@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/rand/v2"
 	"net"
 	"net/netip"
 	"os"
@@ -1200,4 +1201,69 @@ func TestDatapathAgreesWithTheSlowPathOnExtensionHeaders(t *testing.T) {
 
 func binaryPutLength(g []byte) {
 	binary.BigEndian.PutUint16(g[2:4], uint16(len(g)-8))
+}
+
+func TestDatapathVerdictsOnMutatedFrames(t *testing.T) {
+	d := setupDatapath(t)
+	d.uplink(t, 0xc00, dpRAN, dpCore, dpSGW, 1)
+	d.downlink(t, 0xd00, dpCore, dpRAN, dpRadio, 2)
+
+	seeds := []struct {
+		frame    []byte
+		fromCore bool
+	}{
+		{frame(dpRadio, dpRAN, sequencedGPDU(0xc00), true), false},
+		{frame(dpRadio, dpRAN, plainGPDU(0xc00), false), false},
+		{frame(dpSGW, dpCore, plainGPDU(0xd00), true), true},
+		{frame(dpRadio6, dpRAN6, plainGPDU(0xc00), true), false},
+		{frame(dpRadio, dpRAN, errorIndication(3, ranGW), true), false},
+	}
+
+	rng := rand.New(rand.NewPCG(1, 2))
+	ran := 0
+
+	for range 20000 {
+		s := seeds[rng.IntN(len(seeds))]
+		b := bytes.Clone(s.frame)
+
+		for range 1 + rng.IntN(8) {
+			b[rng.IntN(len(b))] = byte(rng.Uint32())
+		}
+
+		if rng.IntN(4) == 0 {
+			b = b[:14+rng.IntN(len(b)-13)]
+		}
+
+		ingress := d.ranIdx
+		if s.fromCore {
+			ingress = d.coreIdx
+		}
+
+		opts := &ebpf.RunOptions{
+			Data:    b,
+			DataOut: make([]byte, len(b)+64),
+			Context: skbContext{IngressIfindex: uint32(ingress), Ifindex: uint32(ingress)},
+		}
+
+		ret, err := d.dp.objs.Relay.Run(opts)
+		if errors.Is(err, unix.EINVAL) {
+			continue
+		}
+
+		if err != nil {
+			t.Fatalf("%x: %v", b, err)
+		}
+
+		ran++
+
+		switch ret {
+		case tcxNext, tcxDrop, tcxRedirect:
+		default:
+			t.Fatalf("%x: verdict %#x, want TCX_NEXT, TCX_DROP or TCX_REDIRECT", b, ret)
+		}
+	}
+
+	if ran < 10000 {
+		t.Fatalf("only %d of 20000 frames reached the program", ran)
+	}
 }
