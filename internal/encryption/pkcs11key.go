@@ -215,7 +215,7 @@ func rejectLogin(id [sha256.Size]byte) {
 }
 
 func ReadPIN(path string) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) // #nosec G304
 	if err != nil {
 		return nil, fmt.Errorf("open the PIN file: %w", err)
 	}

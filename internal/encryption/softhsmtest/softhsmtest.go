@@ -12,7 +12,7 @@ import (
 
 const (
 	EnvLibrary = "SOFTHSM2_LIB"
-	TokenLabel = "ella-mocn-test"
+	TokenLabel = "ella-mocn-test" // #nosec G101
 	userPIN    = "1234"
 	soPIN      = "123456"
 )
@@ -67,7 +67,7 @@ func Remove() {
 
 func findLibrary(t testing.TB) (string, bool) {
 	if path := os.Getenv(EnvLibrary); path != "" {
-		if _, err := os.Stat(path); err != nil {
+		if _, err := os.Stat(path); err != nil { // #nosec G703
 			t.Fatalf("%s: %v", EnvLibrary, err)
 		}
 

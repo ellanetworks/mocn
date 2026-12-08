@@ -19,6 +19,7 @@ nav = [
   { "How-to Guides" = [
     "how_to/index.md",
     { "Install" = "how_to/install.md" },
+    { "Deploy in the Cloud" = "how_to/deploy_in_the_cloud.md" },
     { "Connect a Radio" = "how_to/connect_a_radio.md" },
     { "Connect an Operator" = "how_to/connect_an_operator.md" },
     { "Enable User-Plane Aggregation" = "how_to/enable_user_plane_aggregation.md" },

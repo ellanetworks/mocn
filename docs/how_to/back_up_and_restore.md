@@ -23,8 +23,7 @@ Keep a copy of the [encryption key](../explanation/encryption_at_rest.md), apart
     In the directory of `docker-compose.yaml`:
 
     ```shell
-    D="$(docker volume inspect -f '{{.Mountpoint}}' ella-mocn_ella-mocn-data)"
-    sudo cp "$D/encryption.key" encryption.key
+    docker compose cp ella-mocn:/data/encryption.key encryption.key
     ```
 
 === "Kubernetes"

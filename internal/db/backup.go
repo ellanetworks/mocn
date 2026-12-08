@@ -133,7 +133,7 @@ func StripSecrets(ctx context.Context, path string) error {
 	defer func() { _ = tx.Rollback() }()
 
 	for _, t := range secretTables {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM `+t); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM `+t); err != nil { // #nosec G202
 			return err
 		}
 	}
@@ -185,11 +185,11 @@ func (d *DB) KeepLocalState(ctx context.Context, path string) (err error) {
 	defer func() { _ = tx.Rollback() }()
 
 	for _, t := range localTables {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM main.`+t); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM main.`+t); err != nil { // #nosec G202
 			return err
 		}
 
-		if _, err := tx.ExecContext(ctx, `INSERT INTO main.`+t+` SELECT * FROM live.`+t); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO main.`+t+` SELECT * FROM live.`+t); err != nil { // #nosec G202
 			return err
 		}
 	}

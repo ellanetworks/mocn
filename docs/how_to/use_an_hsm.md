@@ -4,12 +4,13 @@ description: Step-by-step instructions to keep the encryption key of Ella MOCN o
 
 # Use an HSM
 
-Keep the [encryption key](../explanation/encryption_at_rest.md) on a hardware security module (HSM), so that it never leaves the device. Here we use a YubiHSM 2. See the [validated HSMs](../reference/system_reqs.md#hsms).
+This guide keeps the [encryption key](../explanation/encryption_at_rest.md) on a hardware security module (HSM), on a new installation. It uses a YubiHSM 2. See the [validated HSMs](../reference/system_reqs.md#hsms).
 
 ## Prerequisites
 
-- A Linux host, with the HSM's PKCS#11 library installed.
-- Ella MOCN installed from the binary or from source, as in [Install](install.md).
+- Ella MOCN installed from the binary or from source, and never started.
+- The HSM's PKCS#11 library installed.
+- An RSA 3072 key labelled `ella-mocn` on the HSM.
 
 ## 1. Store the HSM PIN
 
@@ -37,8 +38,6 @@ encryption:
       mechanism: rsa-oaep
 ```
 
-If Ella MOCN already ran with a key file, follow [Change the Encryption Key](change_the_encryption_key.md) instead.
-
 ## 3. Configure the HSM's library
 
 Configure the library as its vendor documents. For a YubiHSM 2 on USB:
@@ -51,4 +50,4 @@ Start Ella MOCN with `YUBIHSM_PKCS11_CONF=/etc/ella-mocn/yubihsm_pkcs11.conf` in
 
 ## 4. Verify
 
-Ella MOCN's logs name the HSM key, such as `ella-mocn/eb17800de3a5eb9f`, and `GET /api/v1/status` returns `"encryption_key": "pkcs11"`.
+Ella MOCN logs `encryption keys unlocked`, with the HSM key in `key`, such as `ella-mocn/eb17800de3a5eb9f`.

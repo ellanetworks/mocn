@@ -31,8 +31,8 @@ Every request is authorized against a role-based permission system with three bu
 - **User passwords** are stored as one-way hashes. Verification uses constant-time comparison.
 - **API token secrets** are stored as one-way hashes. The raw token is returned only once at creation time and is never retrievable afterward.
 - **Session tokens** are cryptographically random values. Only a one-way hash is persisted.
-- **JWT signing secret** is a cryptographically random value generated once and stored in the database.
-- **IPsec keys, the JWT signing secret and single sign-on secrets** are [encrypted at rest](encryption_at_rest.md).
+- **JWT signing secret** is a cryptographically random value generated once and stored encrypted in the database.
+- **Secrets** are encrypted at rest, under a key held in a file or on an HSM. See [Encryption at Rest](encryption_at_rest.md).
 
 ## Transport Security
 

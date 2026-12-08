@@ -7,6 +7,7 @@ These how-to guides cover key operations and common tasks in Ella MOCN.
 Initial setup and configuration of Ella MOCN.
 
 - [Install](install.md)
+- [Deploy in the Cloud](deploy_in_the_cloud.md)
 - [Connect an Operator](connect_an_operator.md)
 - [Enable User-Plane Aggregation](enable_user_plane_aggregation.md)
 - [Connect a Radio](connect_a_radio.md)

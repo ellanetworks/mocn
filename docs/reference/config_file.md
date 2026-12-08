@@ -33,7 +33,7 @@ The operators and radios are not in this file: they are in the database, and set
     - `key` (object, optional): The encryption key. Default: a key file next to the database.
         - `type` (string, optional): `file` or `pkcs11`. Default `file`.
         - `file` (object, optional): With `type: file`.
-            - `path` (string, optional): The path to the key file. Created when absent. Default `encryption.key` in the database's directory.
+            - `path` (string, optional): The path to the key file: one line of base64, of at least 32 bytes. Created when absent. Default `encryption.key` in the database's directory.
         - `pkcs11` (object): With `type: pkcs11`. The key is on an HSM.
             - `library` (string): The absolute path to the HSM's PKCS#11 library.
             - `token_label` (string): The label of the token. Either `token_label` or `slot` must be set.
@@ -41,7 +41,7 @@ The operators and radios are not in this file: they are in the database, and set
             - `pin_file` (string): The path to a file holding the user PIN.
             - `key_label` (string): The label of the key.
             - `mechanism` (string): `aes-gcm`, for an AES-256 key with a check value, or `rsa-oaep`, for an RSA key of 3072 bits or more, with SHA-256. See the [validated HSMs](system_reqs.md#hsms).
-    - `previous_key` (object, optional): The key being replaced, while [changing the encryption key](../how_to/change_the_encryption_key.md). Same fields as `key`.
+    - `previous_key` (object, optional): The key being replaced, while [changing the encryption key](../how_to/change_the_encryption_key.md), or the key of a backup to restore. Same fields as `key`.
 - `telemetry` (object, optional): The [traces](observability.md#traces).
     - `enabled` (boolean, optional): Export traces. Default `false`.
     - `otlp_endpoint` (string): The `host:port` of an OTLP/gRPC collector, over plain gRPC. Required when `enabled` is `true`.

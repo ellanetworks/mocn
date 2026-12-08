@@ -32,6 +32,7 @@ const (
 	backupChecksums  = "SHA256SUMS"
 	maxBackupEntries = 3
 	maxBackupMeta    = 1 << 20
+	maxBackupDB      = 4 << 30
 )
 
 func keyManagerConfig(e config.Encryption, dbPath string, logger *slog.Logger) keymanager.Config {
@@ -335,9 +336,15 @@ func extract(r io.Reader, dir string) (manifest, string, error) {
 
 			h := sha256.New()
 
-			if _, err := io.Copy(io.MultiWriter(f, h), tr); err != nil {
+			n, err := io.CopyN(io.MultiWriter(f, h), tr, maxBackupDB+1)
+			if err != nil && !errors.Is(err, io.EOF) {
 				_ = f.Close()
 				return manifest{}, "", invalid(err)
+			}
+
+			if n > maxBackupDB {
+				_ = f.Close()
+				return manifest{}, "", invalid(fmt.Errorf("%s is larger than %d bytes", backupDatabase, int64(maxBackupDB)))
 			}
 
 			if err := f.Close(); err != nil {
