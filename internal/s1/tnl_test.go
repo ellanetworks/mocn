@@ -3,6 +3,7 @@ package s1_test
 import (
 	"net/netip"
 	"testing"
+	"time"
 
 	"github.com/ellanetworks/core/per"
 	"github.com/ellanetworks/core/s1ap"
@@ -307,13 +308,21 @@ func TestAggregatedFailsClosed(t *testing.T) {
 	ics.ERABToBeSetup[0].TransportLayerAddress = tlaOf("2001:db8::1")
 	mme.Send(t, ics)
 
-	expectReset(t, mme, s1ap.UEAssociatedLogicalS1ConnectionItem{
-		MMEUES1APID: new(ue.mmeUEID), ENBUES1APID: new(ue.mmeENBID),
-	})
-	expectReset(t, enb, item(ue.ranMMEID, ue.enbUEID))
+	expectContextSetupFailure(t, mme, ue)
+	enb.Quiet(t, 200*time.Millisecond)
 
-	if plane.Tunnels() != 0 || len(h.gw.UEs()) != 0 {
+	if plane.Tunnels() != 0 || len(h.gw.UEs()) != 1 {
 		t.Fatalf("%d tunnels, %d UEs after a transport address that cannot be relayed", plane.Tunnels(), len(h.gw.UEs()))
+	}
+}
+
+func expectContextSetupFailure(t *testing.T, mme *peer, ue attached) {
+	t.Helper()
+
+	f := expect(t, mme, "unsuccessful", s1ap.ProcInitialContextSetup, s1ap.ParseInitialContextSetupFailure)
+	if f.MMEUES1APID == nil || *f.MMEUES1APID != ue.mmeUEID || f.ENBUES1APID == nil || *f.ENBUES1APID != ue.mmeENBID ||
+		f.Cause == nil || !f.Cause.Equal(s1ap.CauseTransportResourceUnavailable.Cause()) {
+		t.Fatalf("INITIAL CONTEXT SETUP FAILURE = %+v", f)
 	}
 }
 
@@ -346,11 +355,11 @@ func TestAggregatedUnknownExtensionFailsClosed(t *testing.T) {
 		MMEUES1APID: new(ue.ranMMEID), ENBUES1APID: new(ue.enbUEID), ERABSetup: []s1ap.ERABSetupItemCtxtSURes{res},
 	})
 
-	expectReset(t, mme, s1ap.UEAssociatedLogicalS1ConnectionItem{
-		MMEUES1APID: new(ue.mmeUEID), ENBUES1APID: new(ue.mmeENBID),
-	})
+	expectContextSetupFailure(t, mme, ue)
 
-	h.eventually(t, "no tunnels", func() bool { return plane.Tunnels() == 0 })
+	if plane.Tunnels() != 0 || len(h.gw.UEs()) != 1 {
+		t.Fatalf("%d tunnels, %d UEs after a response that cannot be relayed", plane.Tunnels(), len(h.gw.UEs()))
+	}
 }
 
 func TestAggregatedHandoverHairpinsDirectForwarding(t *testing.T) {

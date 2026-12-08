@@ -3,6 +3,7 @@ package s1_test
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/ellanetworks/core/per"
 	"github.com/ellanetworks/core/s1ap"
@@ -519,15 +520,11 @@ func TestAggregatedSessionRefusedWhileTheUserPlaneIsUnavailable(t *testing.T) {
 
 	mme.Send(t, contextSetup(ue, true))
 
-	if r := expect(t, enb, "initiating", s1ap.ProcReset, s1ap.ParseReset); r.Cause == nil ||
-		!r.Cause.Equal(s1ap.CauseTransportResourceUnavailable.Cause()) {
-		t.Fatalf("Reset to the eNB = %+v, want transport resource unavailable", r)
-	}
+	expectContextSetupFailure(t, mme, ue)
+	enb.Quiet(t, 200*time.Millisecond)
 
-	expect(t, mme, "initiating", s1ap.ProcReset, s1ap.ParseReset)
-
-	if plane.Tunnels() != 0 {
-		t.Fatalf("%d tunnels, want none", plane.Tunnels())
+	if plane.Tunnels() != 0 || len(h.gw.UEs()) != 1 {
+		t.Fatalf("%d tunnels, %d UEs, want none and the UE kept", plane.Tunnels(), len(h.gw.UEs()))
 	}
 
 	registry := prometheus.NewPedanticRegistry()

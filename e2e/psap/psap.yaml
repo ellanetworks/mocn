@@ -1,0 +1,11 @@
+element_id: psap.example.org
+logging:
+  level: debug
+db:
+  path: /psap.db
+api:
+  address: 10.90.0.51
+  port: 5040
+sip:
+  addresses: ["10.90.0.51"]
+  port: 5060

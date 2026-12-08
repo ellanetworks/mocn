@@ -1,0 +1,45 @@
+name: E2E Emergency
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  e2e-emergency:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: "go.mod"
+
+      - name: Load the SCTP kernel module
+        run: |
+          sudo modprobe sctp || { sudo apt-get update && sudo apt-get install -y "linux-modules-extra-$(uname -r)" && sudo modprobe sctp; }
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run the emergency call lab
+        env:
+          E2E_ARTIFACTS: ${{ github.workspace }}/e2e-artifacts
+        run: |
+          e2e/run.sh -run TestEmergency
+
+      - name: Upload the lab logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-emergency-logs
+          path: e2e-artifacts/
+          retention-days: 7

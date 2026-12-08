@@ -24,7 +24,7 @@ services:
     networks: [core]
 
   ella-core:
-    image: ghcr.io/ellanetworks/ella-core:v1.22.0@sha256:4cba7826cf049d6318d794c0b6cd7460c11d926926905c1585848a3ac050e0a4
+    image: ghcr.io/ellanetworks/ella-core:v1.24.0@sha256:9a9414c49451da160cadb80f9d38c438f68290d4598100b7bbe5b7063ca82817
     restart: unless-stopped
     entrypoint: ["/bin/core", "--config", "/core.yaml"]
     privileged: true
@@ -420,6 +420,64 @@ services:
     networks:
       radio:
         ipv4_address: 10.90.2.11
+
+  ims:
+    image: ghcr.io/ellanetworks/ella-ims:sha-0ff1b1a23fc0@sha256:5cbad3a3d71460f52779538cca8a81c5fb56be4528bf040287121113aebc5d3c
+    restart: unless-stopped
+    privileged: true
+    volumes:
+      - ./ims/ims.yaml:/ims.yaml:ro
+    ports:
+      - "127.0.0.1:${E2E_IMS_API_PORT:-5034}:5020"
+    networks:
+      core:
+        ipv4_address: 10.90.0.50
+      n6:
+        driver_opts:
+          com.docker.network.endpoint.ifname: n6
+        ipv4_address: 10.90.3.5
+
+  ims-routes:
+    image: ghcr.io/ellanetworks/ubuntu-router:0.1@sha256:76f570197990e16d997c51bc2fa1cbef97a22d69ada6e08e9b48d8fe8150ed1c
+    network_mode: service:ims
+    depends_on: [ims]
+    restart: unless-stopped
+    privileged: true
+    command:
+      - exec
+      - /bin/bash
+      - -lc
+      - >
+        ip route replace 10.60.0.0/16 via 10.90.3.2;
+        ip route replace 10.63.0.0/24 via 10.90.3.2;
+        iptables-nft -t nat -A POSTROUTING -s 10.90.3.5 -d 10.90.0.0/24 -j SNAT --to-source 10.90.0.50;
+        ethtool -K n6 tx off;
+        trap : TERM INT;
+        sleep infinity & wait
+
+  psap:
+    image: ghcr.io/ellanetworks/ella-psap:sha-8111c17ae810@sha256:e48488fbe8fef4aac70b8a88095dc686b306f5ddc7ff586a12a7ca99e2919e4a
+    restart: unless-stopped
+    volumes:
+      - ./psap/psap.yaml:/psap.yaml:ro
+    ports:
+      - "127.0.0.1:${E2E_PSAP_API_PORT:-5035}:5040"
+    networks:
+      core:
+        ipv4_address: 10.90.0.51
+
+  core-tester:
+    image: ella-mocn-e2e/core-tester
+    build:
+      context: core-tester
+    restart: unless-stopped
+    privileged: true
+    depends_on: [mocn]
+    networks:
+      ran:
+        ipv4_address: 10.90.1.40
+      core:
+        ipv4_address: 10.90.0.41
 
 networks:
   core:

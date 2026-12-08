@@ -3,6 +3,7 @@ package ng_test
 import (
 	"bytes"
 	"net/netip"
+	"slices"
 	"testing"
 	"time"
 
@@ -527,10 +528,15 @@ func TestAggregatedUnknownTransferExtensionFailsClosed(t *testing.T) {
 		PDUSessionResourceSetup: ngap.PDUSessionResourceSetupListSURes{{PDUSessionID: 1, Transfer: unknown}},
 	})
 
-	expect(t, amf, "initiating", ngap.ProcNGReset, ngap.ParseNGReset)
-	expect(t, gnb, "initiating", ngap.ProcNGReset, ngap.ParseNGReset)
+	res := expect(t, amf, "successful", ngap.ProcPDUSessionResourceSetup, ngap.ParsePDUSessionResourceSetupResponse)
+	if len(res.PDUSessionResourceSetup) != 0 ||
+		!slices.Equal(refusedSessions(t, res.PDUSessionResourceFailed, failedSURes), []ngap.PDUSessionID{1}) {
+		t.Fatalf("PDU SESSION RESOURCE SETUP RESPONSE to the AMF = %+v", res)
+	}
 
-	h.eventually(t, "no tunnels", func() bool { return plane.Tunnels() == 0 })
+	if plane.Tunnels() != 0 || len(h.gw.UEs()) != 1 {
+		t.Fatalf("%d tunnels, %d UEs, want none and the UE kept", plane.Tunnels(), len(h.gw.UEs()))
+	}
 }
 
 func renamedIE(t *testing.T, b ngap.TransferContainer, id ngap.ProtocolIEID) ngap.TransferContainer {

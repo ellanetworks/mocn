@@ -182,7 +182,8 @@ func (r *relay) uplink(ctx context.Context, n *ranAssoc, log *slog.Logger, p *ng
 
 	r.updateLocation(u, p)
 
-	if err := r.tnlUplinkLocked(u, p); err != nil {
+	refused, err := r.tnlUplinkLocked(u, p)
+	if err != nil {
 		r.mu.Unlock()
 		r.abort(ctx, log, u, p.ProcedureCode(), err)
 
@@ -191,6 +192,8 @@ func (r *relay) uplink(ctx context.Context, n *ranAssoc, log *slog.Logger, p *ng
 
 	amfID, amfRANID, amf := u.CoreID, u.CoreRANID, u.Core
 	r.mu.Unlock()
+
+	r.refused(ctx, log, u, p.ProcedureCode(), refused)
 
 	ranID := &amfRANID
 	if ids.ran == nil {
@@ -307,7 +310,20 @@ func (r *relay) downlink(ctx context.Context, a *amfAssoc, log *slog.Logger, p *
 		r.ues.SetCoreID(u, *newID)
 	}
 
-	if err := r.tnlDownlinkLocked(u, p, stale); err != nil {
+	refused, err := r.tnlDownlinkLocked(u, p, stale)
+	if errors.Is(err, errNoSessionRelayed) {
+		u.Ext.refused = nil
+		amfID, amfRANID := u.CoreID, u.CoreRANID
+		r.mu.Unlock()
+
+		r.refused(ctx, log, u, p.ProcedureCode(), refused)
+		tracing.SpanFailed(ctx, assoc.ErrTypeError)
+		refuseAll(ctx, a, log, amfID, amfRANID, refused)
+
+		return
+	}
+
+	if err != nil {
 		r.mu.Unlock()
 		r.abort(ctx, log, u, p.ProcedureCode(), err)
 
@@ -320,6 +336,8 @@ func (r *relay) downlink(ctx context.Context, a *amfAssoc, log *slog.Logger, p *
 
 	ranAMFID, ranID, ran, told, amfID := u.RANCoreID, u.RANID, u.RAN, u.Ext.told, u.CoreID
 	r.mu.Unlock()
+
+	r.refused(ctx, log, u, p.ProcedureCode(), refused)
 
 	if newID != nil {
 		err = p.SetNewAMFUENGAPID(ranAMFID)

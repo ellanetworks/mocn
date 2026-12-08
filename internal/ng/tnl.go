@@ -2,6 +2,7 @@ package ng
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -14,7 +15,15 @@ import (
 	"github.com/ellanetworks/mocn/internal/tracing"
 )
 
-var causeTransportResource = ngap.CauseTransportResourceUnavailable.Cause()
+var (
+	causeTransportResource = ngap.CauseTransportResourceUnavailable.Cause()
+	errNoSessionRelayed    = errors.New("none of the PDU sessions could be relayed")
+)
+
+type refusal struct {
+	session ngap.PDUSessionID
+	err     error
+}
 
 func (r *relay) tnlPath(u *ueContext) (gtpu.Path, bool) {
 	if r.plane == nil || u.Core == nil || u.RAN == nil {
@@ -812,44 +821,58 @@ func releasedNot(it *ngap.PDUSessionResourceReleasedItemNot) (ngap.PDUSessionID,
 // TS 38.413 clause 8.4.1.2
 // TS 38.413 clause 8.4.4.2
 // TS 38.413 clause 8.2.5.2
-func (r *relay) tnlDownlinkLocked(u *ueContext, p *ngap.RawPDU, stale []*ueContext) error {
+// TS 38.413 clause 9.2.2.1
+func (r *relay) tnlDownlinkLocked(u *ueContext, p *ngap.RawPDU, stale []*ueContext) ([]refusal, error) {
 	proc, trig := p.ProcedureCode(), p.Trigger()
 
 	b, ok := r.binder(u, proc)
 	if !ok {
-		return nil
+		return nil, nil
 	}
 
 	switch {
 	case proc == ngap.ProcInitialContextSetup && trig == ngap.TriggeringInitiatingMessage:
-		return editTransfers[ngap.PDUSessionResourceSetupListCxtReq](p, ngap.IDPDUSessionResourceSetupListCxtReq,
+		refused, err := setupRequest[ngap.PDUSessionResourceSetupListCxtReq](b, p, ngap.IDPDUSessionResourceSetupListCxtReq,
 			func(it *ngap.PDUSessionResourceSetupItemCxtReq) (ngap.PDUSessionID, *ngap.TransferContainer) {
 				return it.PDUSessionID, &it.Transfer
-			}, false, b.each(true, binder.setupRequestTransfer))
+			})
+		if errors.Is(err, errNoSessionRelayed) {
+			err = removeIE(p, ngap.IDPDUSessionResourceSetupListCxtReq)
+			if err == nil {
+				err = removeIE(p, ngap.IDUEAggregateMaximumBitRate)
+			}
+		}
+
+		u.Ext.refused = refused
+
+		return refused, err
 	case proc == ngap.ProcPDUSessionResourceSetup && trig == ngap.TriggeringInitiatingMessage:
-		return editTransfers[ngap.PDUSessionResourceSetupListSUReq](p, ngap.IDPDUSessionResourceSetupListSUReq,
+		refused, err := setupRequest[ngap.PDUSessionResourceSetupListSUReq](b, p, ngap.IDPDUSessionResourceSetupListSUReq,
 			func(it *ngap.PDUSessionResourceSetupItemSUReq) (ngap.PDUSessionID, *ngap.TransferContainer) {
 				return it.PDUSessionID, &it.Transfer
-			}, false, b.each(true, binder.setupRequestTransfer))
+			})
+		u.Ext.refused = refused
+
+		return refused, err
 	case proc == ngap.ProcPDUSessionResourceModify && trig == ngap.TriggeringInitiatingMessage:
-		return editTransfers[ngap.PDUSessionResourceModifyListModReq](p, ngap.IDPDUSessionResourceModifyListModReq,
+		return nil, editTransfers[ngap.PDUSessionResourceModifyListModReq](p, ngap.IDPDUSessionResourceModifyListModReq,
 			func(it *ngap.PDUSessionResourceModifyItemModReq) (ngap.PDUSessionID, *ngap.TransferContainer) {
 				return it.PDUSessionID, &it.Transfer
 			}, false, b.each(true, binder.modifyRequestTransfer))
 	case proc == ngap.ProcPDUSessionResourceModifyIndication && trig == ngap.TriggeringSuccessfulOutcome:
 		accepted, err := sessions[ngap.PDUSessionResourceModifyListModCfm](p, ngap.IDPDUSessionResourceModifyListModCfm, modCfm)
 		if err != nil {
-			return err
+			return nil, err
 		}
 
 		b.settle(accepted)
 
-		return editTransfers[ngap.PDUSessionResourceModifyListModCfm](p, ngap.IDPDUSessionResourceModifyListModCfm, modCfm,
+		return nil, editTransfers[ngap.PDUSessionResourceModifyListModCfm](p, ngap.IDPDUSessionResourceModifyListModCfm, modCfm,
 			true, b.each(false, binder.modifyConfirmTransfer))
 	case proc == ngap.ProcPathSwitchRequest && trig == ngap.TriggeringSuccessfulOutcome:
 		accepted, err := sessions[ngap.PDUSessionResourceSwitchedList](p, ngap.IDPDUSessionResourceSwitchedList, switched)
 		if err != nil {
-			return err
+			return nil, err
 		}
 
 		b.settle(accepted)
@@ -860,16 +883,16 @@ func (r *relay) tnlDownlinkLocked(u *ueContext, p *ngap.RawPDU, stale []*ueConte
 			})
 		}
 
-		return editTransfers[ngap.PDUSessionResourceSwitchedList](p, ngap.IDPDUSessionResourceSwitchedList, switched, true,
+		return nil, editTransfers[ngap.PDUSessionResourceSwitchedList](p, ngap.IDPDUSessionResourceSwitchedList, switched, true,
 			b.each(false, binder.pathSwitchRequestAcknowledgeTransfer))
 	case proc == ngap.ProcHandoverPreparation && trig == ngap.TriggeringSuccessfulOutcome:
-		return editTransfers[ngap.PDUSessionResourceHandoverList](p, ngap.IDPDUSessionResourceHandoverList,
+		return nil, editTransfers[ngap.PDUSessionResourceHandoverList](p, ngap.IDPDUSessionResourceHandoverList,
 			func(it *ngap.PDUSessionResourceHandoverItem) (ngap.PDUSessionID, *ngap.TransferContainer) {
 				return it.PDUSessionID, &it.Transfer
 			}, true, b.each(false, binder.handoverCommandTransfer))
 	}
 
-	return nil
+	return nil, nil
 }
 
 // TS 38.300 clause 4.10.1
@@ -881,75 +904,103 @@ func (r *relay) tnlDownlinkLocked(u *ueContext, p *ngap.RawPDU, stale []*ueConte
 // TS 38.413 clause 8.3.1.2
 // TS 38.413 clause 8.4.2.2
 // TS 38.413 clause 8.4.6.2
-func (r *relay) tnlUplinkLocked(u *ueContext, p *ngap.RawPDU) error {
+func (r *relay) tnlUplinkLocked(u *ueContext, p *ngap.RawPDU) ([]refusal, error) {
 	proc, trig := p.ProcedureCode(), p.Trigger()
 
 	b, ok := r.binder(u, proc)
 	if !ok {
-		return nil
+		u.Ext.refused = nil
+
+		return nil, nil
 	}
 
 	switch {
 	case proc == ngap.ProcInitialContextSetup && trig == ngap.TriggeringSuccessfulOutcome:
-		accepted, err := sessions[ngap.PDUSessionResourceSetupListCxtRes](p, ngap.IDPDUSessionResourceSetupListCxtRes, setupCxtRes)
-		if err != nil {
-			return err
+		earlier := u.Ext.refused
+		u.Ext.refused = nil
+
+		refused, err := setupResponse[ngap.PDUSessionResourceSetupListCxtRes](b, p, ngap.IDPDUSessionResourceSetupListCxtRes,
+			setupCxtRes)
+		if errors.Is(err, errNoSessionRelayed) {
+			err = removeIE(p, ngap.IDPDUSessionResourceSetupListCxtRes)
 		}
 
-		b.settle(accepted)
+		if err != nil {
+			return refused, err
+		}
 
-		return editTransfers[ngap.PDUSessionResourceSetupListCxtRes](p, ngap.IDPDUSessionResourceSetupListCxtRes, setupCxtRes,
-			true, b.each(false, binder.setupResponseTransfer))
+		return refused, reportRefused[ngap.PDUSessionResourceFailedToSetupListCxtRes](p,
+			ngap.IDPDUSessionResourceFailedToSetupListCxtRes, initialContextSetupResponseOrder, append(earlier, refused...),
+			func(s ngap.PDUSessionID, t ngap.TransferContainer) ngap.PDUSessionResourceFailedToSetupItemCxtRes {
+				return ngap.PDUSessionResourceFailedToSetupItemCxtRes{PDUSessionID: s, Transfer: t}
+			})
+	case proc == ngap.ProcInitialContextSetup && trig == ngap.TriggeringUnsuccessfulOutcome:
+		earlier := u.Ext.refused
+		u.Ext.refused = nil
+
+		b.settle(nil)
+
+		return nil, reportRefused[ngap.PDUSessionResourceFailedToSetupListCxtFail](p,
+			ngap.IDPDUSessionResourceFailedToSetupListCxtFail, initialContextSetupFailureOrder, earlier,
+			func(s ngap.PDUSessionID, t ngap.TransferContainer) ngap.PDUSessionResourceFailedToSetupItemCxtFail {
+				return ngap.PDUSessionResourceFailedToSetupItemCxtFail{PDUSessionID: s, Transfer: t}
+			})
 	case proc == ngap.ProcPDUSessionResourceSetup && trig == ngap.TriggeringSuccessfulOutcome:
-		accepted, err := sessions[ngap.PDUSessionResourceSetupListSURes](p, ngap.IDPDUSessionResourceSetupListSURes, setupSURes)
-		if err != nil {
-			return err
+		earlier := u.Ext.refused
+		u.Ext.refused = nil
+
+		refused, err := setupResponse[ngap.PDUSessionResourceSetupListSURes](b, p, ngap.IDPDUSessionResourceSetupListSURes,
+			setupSURes)
+		if errors.Is(err, errNoSessionRelayed) {
+			err = removeIE(p, ngap.IDPDUSessionResourceSetupListSURes)
 		}
 
-		b.settle(accepted)
+		if err != nil {
+			return refused, err
+		}
 
-		return editTransfers[ngap.PDUSessionResourceSetupListSURes](p, ngap.IDPDUSessionResourceSetupListSURes, setupSURes,
-			true, b.each(false, binder.setupResponseTransfer))
+		return refused, reportRefused[ngap.PDUSessionResourceFailedToSetupListSURes](p,
+			ngap.IDPDUSessionResourceFailedToSetupListSURes, pduSessionResourceSetupResponseOrder, append(earlier, refused...),
+			failedSURes)
 	case proc == ngap.ProcPDUSessionResourceModify && trig == ngap.TriggeringSuccessfulOutcome:
 		accepted, err := sessions[ngap.PDUSessionResourceModifyListModRes](p, ngap.IDPDUSessionResourceModifyListModRes, modRes)
 		if err != nil {
-			return err
+			return nil, err
 		}
 
 		b.settle(accepted)
 
-		return editTransfers[ngap.PDUSessionResourceModifyListModRes](p, ngap.IDPDUSessionResourceModifyListModRes, modRes,
+		return nil, editTransfers[ngap.PDUSessionResourceModifyListModRes](p, ngap.IDPDUSessionResourceModifyListModRes, modRes,
 			true, b.each(false, binder.modifyResponseTransfer))
 	case proc == ngap.ProcPDUSessionResourceModifyIndication && trig == ngap.TriggeringInitiatingMessage:
-		return editTransfers[ngap.PDUSessionResourceModifyListModInd](p, ngap.IDPDUSessionResourceModifyListModInd,
+		return nil, editTransfers[ngap.PDUSessionResourceModifyListModInd](p, ngap.IDPDUSessionResourceModifyListModInd,
 			func(it *ngap.PDUSessionResourceModifyItemModInd) (ngap.PDUSessionID, *ngap.TransferContainer) {
 				return it.PDUSessionID, &it.Transfer
 			}, true, b.each(true, binder.modifyIndicationTransfer))
 	case proc == ngap.ProcHandoverResourceAllocation && trig == ngap.TriggeringSuccessfulOutcome:
 		accepted, err := sessions[ngap.PDUSessionResourceAdmittedList](p, ngap.IDPDUSessionResourceAdmittedList, admitted)
 		if err != nil {
-			return err
+			return nil, err
 		}
 
 		b.settle(accepted)
 
-		return editTransfers[ngap.PDUSessionResourceAdmittedList](p, ngap.IDPDUSessionResourceAdmittedList, admitted, true,
+		return nil, editTransfers[ngap.PDUSessionResourceAdmittedList](p, ngap.IDPDUSessionResourceAdmittedList, admitted, true,
 			b.each(false, binder.handoverRequestAcknowledgeTransfer))
-	case trig == ngap.TriggeringUnsuccessfulOutcome &&
-		(proc == ngap.ProcInitialContextSetup || proc == ngap.ProcHandoverResourceAllocation):
+	case trig == ngap.TriggeringUnsuccessfulOutcome && proc == ngap.ProcHandoverResourceAllocation:
 		b.settle(nil)
 	case proc == ngap.ProcPDUSessionResourceRelease && trig == ngap.TriggeringSuccessfulOutcome:
 		released, err := sessions[ngap.PDUSessionResourceReleasedListRelRes](p, ngap.IDPDUSessionResourceReleasedListRelRes,
 			releasedRelRes)
 		if err != nil {
-			return err
+			return nil, err
 		}
 
 		r.releaseSessions(b.s, released)
 	case proc == ngap.ProcPDUSessionResourceNotify:
 		released, err := sessions[ngap.PDUSessionResourceReleasedListNot](p, ngap.IDPDUSessionResourceReleasedListNot, releasedNot)
 		if err != nil {
-			return err
+			return nil, err
 		}
 
 		r.releaseSessions(b.s, released)
@@ -957,7 +1008,7 @@ func (r *relay) tnlUplinkLocked(u *ueContext, p *ngap.RawPDU) error {
 		r.plane.Release(b.s, func(ref gtpu.Ref) bool { return !ref.Slot.Kind.Forwarding() })
 	}
 
-	return nil
+	return nil, nil
 }
 
 func (r *relay) releaseSessions(s *gtpu.Session, released map[int]bool) {
@@ -1017,4 +1068,209 @@ func (r *relay) abort(ctx context.Context, log *slog.Logger, u *ueContext, proc 
 	if u.Core != nil {
 		r.resetRANs(ctx, u.Core.Operator(), gone, causeTransportResource)
 	}
+}
+
+func setupRequest[L ~[]T, T any, PL interface {
+	*L
+	per.Marshaler
+	per.Unmarshaler
+}](b binder, p *ngap.RawPDU, id ngap.ProtocolIEID, field sessionField[T]) ([]refusal, error) {
+	var refused []refusal
+
+	err := editIE[L, PL](p, id, func(l *L) error {
+		kept := (*l)[:0]
+
+		for i := range *l {
+			it := (*l)[i]
+			s, tc := field(&it)
+
+			b.session, b.pending = int(s), true
+			if err := b.setupRequestTransfer(tc); err != nil {
+				b.r.plane.Release(b.s, func(ref gtpu.Ref) bool {
+					return !ref.Pending || ref.Proc != int(b.proc) || ref.Bearer != int(s)
+				})
+
+				refused = append(refused, refusal{session: s, err: err})
+
+				continue
+			}
+
+			kept = append(kept, it)
+		}
+
+		*l = kept
+
+		if len(kept) == 0 {
+			return errNoSessionRelayed
+		}
+
+		return nil
+	})
+
+	return refused, err
+}
+
+func setupResponse[L ~[]T, T any, PL interface {
+	*L
+	per.Marshaler
+	per.Unmarshaler
+}, PT interface {
+	*T
+	per.Marshaler
+}](b binder, p *ngap.RawPDU, id ngap.ProtocolIEID, field sessionField[T]) ([]refusal, error) {
+	accepted, err := sessions[L, T, PL](p, id, field)
+	if err != nil {
+		return nil, err
+	}
+
+	b.settle(accepted)
+
+	var refused []refusal
+
+	err = editIE[L, PL](p, id, func(l *L) error {
+		kept := (*l)[:0]
+
+		for i := range *l {
+			it := (*l)[i]
+			s, tc := field(&it)
+
+			b.session, b.pending = int(s), false
+
+			err := tnl.Lossless(PT(&it))
+			if err == nil {
+				err = b.setupResponseTransfer(tc)
+			}
+
+			if err != nil {
+				b.r.plane.ReleaseBearers(b.s, int(s))
+				refused = append(refused, refusal{session: s, err: err})
+
+				continue
+			}
+
+			kept = append(kept, it)
+		}
+
+		*l = kept
+
+		if len(kept) == 0 {
+			return errNoSessionRelayed
+		}
+
+		return nil
+	})
+
+	return refused, err
+}
+
+func removeIE(p *ngap.RawPDU, id ngap.ProtocolIEID) error {
+	i, err := p.Index(id)
+	if err != nil || i < 0 {
+		return err
+	}
+
+	return p.Remove(i)
+}
+
+// TS 38.413 clause 9.2.1.2
+var pduSessionResourceSetupResponseOrder = []ngap.ProtocolIEID{
+	ngap.IDAMFUENGAPID, ngap.IDRANUENGAPID, ngap.IDPDUSessionResourceSetupListSURes,
+	ngap.IDPDUSessionResourceFailedToSetupListSURes, ngap.IDCriticalityDiagnostics,
+}
+
+// TS 38.413 clause 9.2.2.2
+var initialContextSetupResponseOrder = []ngap.ProtocolIEID{
+	ngap.IDAMFUENGAPID, ngap.IDRANUENGAPID, ngap.IDPDUSessionResourceSetupListCxtRes,
+	ngap.IDPDUSessionResourceFailedToSetupListCxtRes, ngap.IDCriticalityDiagnostics,
+}
+
+// TS 38.413 clause 9.2.2.3
+var initialContextSetupFailureOrder = []ngap.ProtocolIEID{
+	ngap.IDAMFUENGAPID, ngap.IDRANUENGAPID, ngap.IDPDUSessionResourceFailedToSetupListCxtFail, ngap.IDCause,
+	ngap.IDCriticalityDiagnostics,
+}
+
+// TS 38.413 clause 9.3.4.16
+func unsuccessfulTransfer() (ngap.TransferContainer, error) {
+	return (&ngap.PDUSessionResourceSetupUnsuccessfulTransfer{Cause: causeTransportResource}).Marshal()
+}
+
+func failedSURes(s ngap.PDUSessionID, t ngap.TransferContainer) ngap.PDUSessionResourceFailedToSetupItemSURes {
+	return ngap.PDUSessionResourceFailedToSetupItemSURes{PDUSessionID: s, Transfer: t}
+}
+
+func failedItems[T any](refused []refusal, item func(ngap.PDUSessionID, ngap.TransferContainer) T) ([]T, error) {
+	t, err := unsuccessfulTransfer()
+	if err != nil {
+		return nil, err
+	}
+
+	items := make([]T, 0, len(refused))
+	for _, f := range refused {
+		items = append(items, item(f.session, t))
+	}
+
+	return items, nil
+}
+
+// TS 38.413 clause 8.2.1.2
+// TS 38.413 clause 8.3.1.2
+// TS 38.413 clause 8.3.1.3
+func reportRefused[L ~[]T, T any, PL interface {
+	*L
+	per.Marshaler
+	per.Unmarshaler
+}](p *ngap.RawPDU, id ngap.ProtocolIEID, order []ngap.ProtocolIEID, refused []refusal,
+	item func(ngap.PDUSessionID, ngap.TransferContainer) T,
+) error {
+	if len(refused) == 0 {
+		return nil
+	}
+
+	l, err := readIE[L, PL](p, id)
+	if err != nil {
+		return err
+	}
+
+	if l == nil {
+		l = new(L)
+	}
+
+	items, err := failedItems(refused, item)
+	if err != nil {
+		return err
+	}
+
+	*l = append(*l, items...)
+
+	v, err := per.Marshal(PL(l), per.Aligned)
+	if err != nil {
+		return err
+	}
+
+	return setIE(p, ngap.RawIE{ID: id, Criticality: ngap.CriticalityIgnore, Value: v}, order)
+}
+
+func (r *relay) refused(ctx context.Context, log *slog.Logger, u *ueContext, proc ngap.ProcedureCode, refused []refusal) {
+	for _, f := range refused {
+		r.plane.TunnelSetupFailed(u.OperatorID, metrics.InterfaceNG, procedureLabel(proc), f.err)
+		log.WarnContext(ctx, "PDU session resource not set up: the user-plane transport could not be relayed",
+			slog.Int("pdu_session_id", int(f.session)), slog.Any("error", f.err))
+	}
+}
+
+// TS 38.413 clause 8.2.1.2
+func refuseAll(ctx context.Context, a *amfAssoc, log *slog.Logger, amfID ngap.AMFUENGAPID, ranID ngap.RANUENGAPID,
+	refused []refusal,
+) {
+	items, err := failedItems(refused, failedSURes)
+	if err != nil {
+		log.ErrorContext(ctx, "failed to build PDU SESSION RESOURCE SETUP RESPONSE", slog.Any("error", err))
+
+		return
+	}
+
+	sendTo(ctx, a, log, "PDU SESSION RESOURCE SETUP RESPONSE", &ngap.PDUSessionResourceSetupResponse{
+		AMFUENGAPID: &amfID, RANUENGAPID: &ranID, PDUSessionResourceFailed: items,
+	}, true)
 }

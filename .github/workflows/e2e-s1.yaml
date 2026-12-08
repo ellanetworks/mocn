@@ -34,7 +34,7 @@ jobs:
         env:
           E2E_ARTIFACTS: ${{ github.workspace }}/e2e-artifacts
         run: |
-          e2e/run.sh
+          e2e/run.sh -skip TestEmergency
 
       - name: Upload the lab logs
         if: failure()
