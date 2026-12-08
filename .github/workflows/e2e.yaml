@@ -1,4 +1,4 @@
-name: E2E S1
+name: E2E
 
 on:
   workflow_call:
@@ -8,7 +8,7 @@ permissions:
   packages: read
 
 jobs:
-  e2e-s1:
+  e2e:
     runs-on: ubuntu-26.04
     timeout-minutes: 45
 
@@ -30,7 +30,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Run the S1 lab
+      - name: Run the lab
         env:
           E2E_ARTIFACTS: ${{ github.workspace }}/e2e-artifacts
         run: |
@@ -40,6 +40,6 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-s1-logs
+          name: e2e-logs
           path: e2e-artifacts/
           retention-days: 7
