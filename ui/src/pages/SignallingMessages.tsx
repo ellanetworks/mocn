@@ -346,7 +346,7 @@ export default function SignallingMessages() {
         sx={{
           display: "flex",
           flexWrap: "wrap",
-          gap: 2,
+          gap: 1.5,
           alignItems: "center",
           mb: 2,
         }}
@@ -360,7 +360,7 @@ export default function SignallingMessages() {
           getOptionKey={(r) => r.ref ?? ""}
           isOptionEqualToValue={(a, b) => a.ref === b.ref}
           size="small"
-          sx={{ flex: "1 1 180px", minWidth: 160 }}
+          sx={{ flex: "1 1 150px", minWidth: 130 }}
           renderInput={(p) => (
             <TextField {...p} label="Radio" placeholder="All radios" />
           )}
@@ -370,7 +370,7 @@ export default function SignallingMessages() {
           value={operator || null}
           onChange={(_, value) => setParam("operator", value ?? "")}
           size="small"
-          sx={{ flex: "1 1 160px", minWidth: 150 }}
+          sx={{ flex: "1 1 150px", minWidth: 130 }}
           renderInput={(p) => (
             <TextField {...p} label="Operator" placeholder="All operators" />
           )}
@@ -380,7 +380,17 @@ export default function SignallingMessages() {
           value={effectiveType || null}
           onChange={(_, value) => setMessageType(value ?? "")}
           size="small"
-          sx={{ flex: "1 1 240px", minWidth: 220 }}
+          sx={{ flex: "2 1 240px", minWidth: 200 }}
+          slotProps={{
+            popper: {
+              placement: "bottom-start",
+              sx: {
+                width: "max-content !important",
+                minWidth: 300,
+                maxWidth: "calc(100vw - 32px)",
+              },
+            },
+          }}
           renderOption={({ key, ...props }, option) => {
             const of = protocol ? "" : messageTypeProtocol(option);
             return (
@@ -394,7 +404,9 @@ export default function SignallingMessages() {
                   gap: 2,
                 }}
               >
-                {option}
+                <Box component="span" sx={{ overflowWrap: "anywhere" }}>
+                  {option}
+                </Box>
                 {of && (
                   <Typography variant="caption" color="textSecondary">
                     {of}
@@ -404,7 +416,12 @@ export default function SignallingMessages() {
             );
           }}
           renderInput={(p) => (
-            <TextField {...p} label="Message Type" placeholder="All" />
+            <TextField
+              {...p}
+              label="Message Type"
+              placeholder="All"
+              title={effectiveType}
+            />
           )}
         />
         <TextField
@@ -413,7 +430,7 @@ export default function SignallingMessages() {
           label="Protocol"
           value={protocol}
           onChange={(e) => setProtocol(e.target.value)}
-          sx={{ minWidth: 130 }}
+          sx={{ flex: "0 0 auto", minWidth: 120 }}
         >
           <MenuItem value="">All</MenuItem>
           <MenuItem value="S1AP">S1AP (4G)</MenuItem>
@@ -425,7 +442,7 @@ export default function SignallingMessages() {
           label="Direction"
           value={flow}
           onChange={(e) => setFlow(e.target.value as Flow | "")}
-          sx={{ minWidth: 170 }}
+          sx={{ flex: "0 0 auto", minWidth: 150 }}
         >
           <MenuItem value="">All</MenuItem>
           {(Object.keys(FLOW_FILTERS) as Flow[]).map((f) => (

@@ -276,7 +276,7 @@ var migrations = []string{
 		retention_days INTEGER NOT NULL CHECK (retention_days BETWEEN 1 AND 365),
 		max_size_gb INTEGER NOT NULL CHECK (max_size_gb BETWEEN 1 AND 1000)
 	);
-	INSERT INTO signalling_message_settings (id, enabled, retention_days, max_size_gb) VALUES (1, 1, 7, 10);`,
+	INSERT INTO signalling_message_settings (id, enabled, retention_days, max_size_gb) VALUES (1, 1, 7, 40);`,
 }
 
 func Open(ctx context.Context, path string, opts ...Option) (*DB, error) {

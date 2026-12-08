@@ -174,7 +174,7 @@ func TestSignallingMessageSettings(t *testing.T) {
 
 	code, result, _ := a.do(t, http.MethodGet, "/api/v1/signalling-messages/settings", "")
 	if got := decode[api.SignallingMessageSettings](t, result); code != http.StatusOK || !got.Enabled ||
-		got.RetentionDays != 7 || got.MaxSizeGB != 10 || got.StoredBytes == 0 {
+		got.RetentionDays != 7 || got.MaxSizeGB != 40 || got.StoredBytes == 0 {
 		t.Fatalf("defaults = %d %s", code, result)
 	}
 
@@ -190,7 +190,7 @@ func TestSignallingMessageSettings(t *testing.T) {
 	}
 
 	if events := a.auditEvents(t, "update_signalling_message_settings"); len(events) != 1 ||
-		events[0] != testAdmin+": Signalling message settings updated from enabled=true retention_days=7 max_size_gb=10 "+
+		events[0] != testAdmin+": Signalling message settings updated from enabled=true retention_days=7 max_size_gb=40 "+
 			"to enabled=false retention_days=1 max_size_gb=50" {
 		t.Fatalf("audit events = %v", events)
 	}

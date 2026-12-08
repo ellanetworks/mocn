@@ -4,13 +4,11 @@ description: RESTful API reference for the S1AP and NGAP signalling messages tha
 
 # Signalling Messages
 
-Each node records the S1AP and NGAP messages it exchanges with radios and with operator cores. A node returns only the messages it recorded.
-
-A message that Ella MOCN received, or sent without receiving a message that caused it, is listed with the messages it sent because of it, its legs.
+A signalling message is an S1AP or NGAP message that Ella MOCN exchanged with a radio or an operator core.
 
 ## List Signalling Messages
 
-This path returns messages, newest first.
+This path returns the signalling messages, newest first.
 
 | Method | Path                          |
 | ------ | ----------------------------- |
@@ -18,37 +16,38 @@ This path returns messages, newest first.
 
 ### Query Parameters
 
-| Name           | In    | Type   | Default | Allowed | Description |
-| -------------- | ----- | ------ | ------- | ------- | ----------- |
-| `page`         | query | int    | `1`     | `>= 1`  | 1-based page index. |
-| `per_page`     | query | int    | `25`    | `1…100` | Number of items per page. |
-| `start`        | query | string |         | RFC 3339 | Messages at or after this time. |
-| `end`          | query | string |         | RFC 3339 | Messages before this time. |
-| `protocol`     | query | string |         | `S1AP`, `NGAP` | Protocol of the message. |
-| `side`         | query | string |         | `radio`, `core` | Side of the message. |
-| `direction`    | query | string |         | `received`, `sent` | Direction of the message. |
-| `message_type` | query | string |         | up to 128 characters | Message type, such as `InitialUEMessage`. |
-| `radio`        | query | string |         | up to 128 characters | [Ref](radios.md#radio-ref) of a radio. Matches a message when the message or one of its legs is with this radio. |
-| `operator`     | query | string |         |         | Name of an operator. Matches a message when the message or one of its legs is with this operator. |
+| Name           | Type   | Description |
+| -------------- | ------ | ----------- |
+| `page`         | int    | Page number. |
+| `per_page`     | int    | Messages per page. |
+| `start`        | string | Earliest time, RFC 3339. |
+| `end`          | string | Latest time, RFC 3339. |
+| `protocol`     | string | `S1AP` or `NGAP`. |
+| `side`         | string | `radio` or `core`. |
+| `direction`    | string | `received` or `sent`. |
+| `message_type` | string | Message type. |
+| `radio`        | string | [Ref](radios.md#radio-ref) of a radio. |
+| `operator`     | string | Name of an operator. |
 
 ### Response Fields
 
-`items` holds the messages of the page, `page` and `per_page` echo the query, and `total_count` is the number of messages that match. Each message has:
-
-| Field            | Type    | Description |
-| ---------------- | ------- | ----------- |
-| `id`             | integer | Message identity, used in paths. |
-| `timestamp`      | string  | When Ella MOCN received or sent the message, RFC 3339. |
-| `protocol`       | string  | `S1AP` or `NGAP`. |
-| `message_type`   | string  | Message type, such as `InitialUEMessage`, or `UnknownMessage`. |
-| `side`           | string  | `radio`: exchanged with a radio. `core`: exchanged with an MME or AMF. |
-| `direction`      | string  | `received` or `sent` by Ella MOCN. |
-| `local_address`  | string  | Ella MOCN's SCTP address. |
-| `remote_address` | string  | The radio's or core's SCTP address. |
-| `radio`          | string  | [Ref](radios.md#radio-ref) of the radio, or `null` when not known. |
-| `radio_name`     | string  | Name the radio gave in its S1 Setup or NG Setup, while it is connected, or `null`. |
-| `operator`       | string  | Name of the operator, or `null` when not known. |
-| `legs`           | array   | Messages Ella MOCN sent because of this one, oldest first, each with the fields above except `legs`. |
+| Field                    | Type    | Description |
+| ------------------------ | ------- | ----------- |
+| `items[].id`             | int     | ID. |
+| `items[].timestamp`      | string  | Time, RFC 3339. |
+| `items[].protocol`       | string  | `S1AP` or `NGAP`. |
+| `items[].message_type`   | string  | Message type. |
+| `items[].side`           | string  | `radio` or `core`. |
+| `items[].direction`      | string  | `received` or `sent`. |
+| `items[].local_address`  | string  | Ella MOCN's SCTP address. |
+| `items[].remote_address` | string  | Peer's SCTP address. |
+| `items[].radio`          | string  | [Ref](radios.md#radio-ref) of the radio, or `null`. |
+| `items[].radio_name`     | string  | Name of the radio, or `null`. |
+| `items[].operator`       | string  | Name of the operator, or `null`. |
+| `items[].legs`           | array   | Messages Ella MOCN sent because of this one, with the same fields. |
+| `page`                   | int     | Page number. |
+| `per_page`               | int     | Messages per page. |
+| `total_count`            | int     | Number of matching messages. |
 
 ### Sample Response
 
@@ -94,30 +93,24 @@ This path returns messages, newest first.
 
 ## Get a Signalling Message
 
-This path returns a message and its legs, each raw and decoded. The `id` of a leg returns the message the leg belongs to.
+This path returns a signalling message and its legs, raw and decoded.
 
 | Method | Path                               |
 | ------ | ---------------------------------- |
 | GET    | `/api/v1/signalling-messages/{id}` |
 
-### Path Parameters
-
-| Name | Type    | Description |
-| ---- | ------- | ----------- |
-| `id` | integer | `id` of the message or of one of its legs. |
-
 ### Response Fields
 
-The fields of a message in [List Signalling Messages](#list-signalling-messages). The message and each leg also have:
+The fields of [List Signalling Messages](#list-signalling-messages), plus, for the message and each leg:
 
 | Field     | Type   | Description |
 | --------- | ------ | ----------- |
-| `raw`     | string | The message as encoded on the wire, in base64. |
-| `decoded` | object | The decoded message. |
+| `raw`     | string | Encoded message, base64. |
+| `decoded` | object | Decoded message. |
 
 ## Delete All Signalling Messages
 
-This path deletes all the messages the node recorded.
+This path deletes the signalling messages.
 
 | Method | Path                          |
 | ------ | ----------------------------- |
@@ -125,7 +118,7 @@ This path deletes all the messages the node recorded.
 
 ## Get the Signalling Message Settings
 
-This path returns the settings, which apply to every node, and the size of the messages this node stores.
+This path returns the signalling message settings.
 
 | Method | Path                                   |
 | ------ | -------------------------------------- |
@@ -135,10 +128,10 @@ This path returns the settings, which apply to every node, and the size of the m
 
 | Field            | Type    | Description |
 | ---------------- | ------- | ----------- |
-| `enabled`        | boolean | Whether messages are recorded. Default `true`. |
-| `retention_days` | integer | Days a message is kept. Default `7`. |
-| `max_size_gb`    | integer | Size of the stored messages of a node, in GiB, above which the oldest are deleted. Default `10`. |
-| `stored_bytes`   | integer | Size of the stored messages of this node. |
+| `enabled`        | boolean | Whether messages are recorded. |
+| `retention_days` | int     | Days a message is kept. |
+| `max_size_gb`    | int     | Maximum size of the stored messages, in GiB. |
+| `stored_bytes`   | int     | Size of the stored messages, in bytes. |
 
 ### Sample Response
 
@@ -147,15 +140,15 @@ This path returns the settings, which apply to every node, and the size of the m
     "result": {
         "enabled": true,
         "retention_days": 7,
-        "max_size_gb": 10,
-        "stored_bytes": 168820111
+        "max_size_gb": 40,
+        "stored_bytes": 16882011136
     }
 }
 ```
 
 ## Update the Signalling Message Settings
 
-This path replaces the settings.
+This path updates the signalling message settings.
 
 | Method | Path                                   |
 | ------ | -------------------------------------- |
@@ -163,11 +156,11 @@ This path replaces the settings.
 
 ### Request Body
 
-| Field            | Type    | Allowed   | Description |
-| ---------------- | ------- | --------- | ----------- |
-| `enabled`        | boolean |           | Whether messages are recorded. |
-| `retention_days` | integer | `1…365`   | Days a message is kept. |
-| `max_size_gb`    | integer | `1…1000`  | Size of the stored messages of a node, in GiB, above which the oldest are deleted. |
+| Field            | Type    | Description |
+| ---------------- | ------- | ----------- |
+| `enabled`        | boolean | Whether messages are recorded. |
+| `retention_days` | int     | Days a message is kept. |
+| `max_size_gb`    | int     | Maximum size of the stored messages, in GiB. |
 
 ### Sample Request
 
@@ -175,10 +168,6 @@ This path replaces the settings.
 {
     "enabled": true,
     "retention_days": 7,
-    "max_size_gb": 10
+    "max_size_gb": 40
 }
 ```
-
-### Response Fields
-
-The fields of [Get the Signalling Message Settings](#get-the-signalling-message-settings).

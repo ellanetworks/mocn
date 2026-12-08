@@ -9,7 +9,7 @@ func TestSignallingMessageSettings(t *testing.T) {
 	d := openTestDB(t)
 
 	s, err := d.GetSignallingMessageSettings(t.Context())
-	if want := (SignallingMessageSettings{Enabled: true, RetentionDays: 7, MaxSizeGB: 10}); err != nil || s != want {
+	if want := (SignallingMessageSettings{Enabled: true, RetentionDays: 7, MaxSizeGB: 40}); err != nil || s != want {
 		t.Fatalf("defaults = %+v, %v, want %+v", s, err, want)
 	}
 
