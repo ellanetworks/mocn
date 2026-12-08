@@ -13,6 +13,7 @@ import (
 	"github.com/ellanetworks/mocn/internal/db"
 	"github.com/ellanetworks/mocn/internal/gtpu"
 	"github.com/ellanetworks/mocn/internal/metrics"
+	"github.com/ellanetworks/mocn/internal/signalling"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -107,6 +108,7 @@ type Config struct {
 	Now             func() time.Time
 	IntN            func(n int) int
 	Plane           *gtpu.Plane
+	Recorder        *signalling.Recorder
 }
 
 const (

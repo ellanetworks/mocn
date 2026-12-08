@@ -15,6 +15,7 @@ import (
 	"github.com/ellanetworks/mocn/internal/db"
 	"github.com/ellanetworks/mocn/internal/gtpu"
 	"github.com/ellanetworks/mocn/internal/metrics"
+	"github.com/ellanetworks/mocn/internal/signalling"
 	"github.com/ellanetworks/mocn/internal/tracing"
 )
 
@@ -59,11 +60,15 @@ type Core struct {
 }
 
 func (a *Core) Send(ctx context.Context, msg []byte, stream uint16) error {
-	return a.tx.Send(ctx, metrics.SideCore, a.conn, a.Operator(), msg, stream)
+	return a.tx.Send(ctx, a.Leg(), a.Operator(), msg, stream)
 }
 
 func (a *Core) SendWait(ctx context.Context, msg []byte, stream uint16) error {
-	return a.tx.send(ctx, metrics.SideCore, a.conn, a.Operator(), msg, stream, true)
+	return a.tx.send(ctx, a.Leg(), a.Operator(), msg, stream, true)
+}
+
+func (a *Core) Leg() signalling.Leg {
+	return signalling.Leg{Side: metrics.SideCore, Conn: a.conn, OperatorID: a.operatorID}
 }
 
 func (a *Core) Conn() *sctp.SCTPConn {

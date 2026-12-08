@@ -23,6 +23,7 @@ tags:
   - name: Radios
   - name: Radio allowlist
   - name: UE connections
+  - name: Signalling messages
   - name: Users
   - name: Single sign-on
   - name: Encryption
@@ -671,6 +672,186 @@ paths:
                 properties:
                   result:
                     $ref: "#/components/schemas/Radio"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/signalling-messages:
+    get:
+      tags: [Signalling messages]
+      operationId: listSignallingMessages
+      summary: List signalling messages
+      description: >-
+        Lists the S1AP and NGAP messages this node received from radios and operator cores, or sent without a
+        received message causing it, newest first. Each item carries the messages sent because of it in legs. A
+        filter on radio or operator matches an item when the item or one of its legs matches. Raw and decoded
+        messages are only in GET /api/v1/signalling-messages/{id}.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+        - name: start
+          in: query
+          description: RFC 3339 time. Messages at or after it.
+          schema:
+            type: string
+            format: date-time
+        - name: end
+          in: query
+          description: RFC 3339 time. Messages before it.
+          schema:
+            type: string
+            format: date-time
+        - name: protocol
+          in: query
+          schema:
+            type: string
+            enum: [S1AP, NGAP]
+        - name: side
+          in: query
+          schema:
+            type: string
+            enum: [radio, core]
+        - name: direction
+          in: query
+          schema:
+            type: string
+            enum: [received, sent]
+        - name: message_type
+          in: query
+          schema:
+            type: string
+            maxLength: 128
+        - name: radio
+          in: query
+          description: The radio's ref, as in /api/v1/radios/{ref}.
+          schema:
+            type: string
+            maxLength: 128
+        - name: operator
+          in: query
+          description: The operator's name.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/ListSignallingMessagesResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      tags: [Signalling messages]
+      operationId: clearSignallingMessages
+      summary: Delete all signalling messages
+      description: Deletes all the signalling messages this node recorded.
+      responses:
+        "200":
+          $ref: "#/components/responses/Success"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/signalling-messages/settings:
+    get:
+      tags: [Signalling messages]
+      operationId: getSignallingMessageSettings
+      summary: Get the signalling message settings
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/SignallingMessageSettings"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      tags: [Signalling messages]
+      operationId: updateSignallingMessageSettings
+      summary: Update the signalling message settings
+      description: Replaces all the settings.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSignallingMessageSettingsParams"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/SignallingMessageSettings"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/signalling-messages/{id}:
+    get:
+      tags: [Signalling messages]
+      operationId: getSignallingMessage
+      summary: Get a signalling message
+      description: >-
+        Gets a message with its legs, each raw and decoded. The id of a leg gets the message the leg belongs to.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/SignallingMessage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -3163,6 +3344,150 @@ components:
       properties:
         error:
           type: string
+
+    SignallingMessageLeg:
+      type: object
+      required: [id, timestamp, protocol, message_type, side, direction, local_address, remote_address, radio, radio_name, operator]
+      properties:
+        id:
+          type: integer
+          format: int64
+        timestamp:
+          type: string
+          format: date-time
+        protocol:
+          type: string
+          enum: [S1AP, NGAP]
+        message_type:
+          type: string
+          description: The S1AP or NGAP message name, or UnknownMessage.
+        side:
+          type: string
+          enum: [radio, core]
+        direction:
+          type: string
+          enum: [received, sent]
+        local_address:
+          type: string
+        remote_address:
+          type: string
+        radio:
+          type: [string, "null"]
+          description: The radio's ref, as in /api/v1/radios/{ref}, when known.
+        radio_name:
+          type: [string, "null"]
+          description: The name the radio gave in its S1 Setup or NG Setup, while it is connected.
+        operator:
+          type: [string, "null"]
+          description: The operator's name, when known.
+        raw:
+          type: string
+          format: byte
+          description: The encoded message. Only in GET /api/v1/signalling-messages/{id}.
+        decoded:
+          type: object
+          additionalProperties: true
+          description: The decoded message. Only in GET /api/v1/signalling-messages/{id}.
+
+    SignallingMessage:
+      type: object
+      required: [id, timestamp, protocol, message_type, side, direction, local_address, remote_address, radio, radio_name, operator, legs]
+      properties:
+        id:
+          type: integer
+          format: int64
+        timestamp:
+          type: string
+          format: date-time
+        protocol:
+          type: string
+          enum: [S1AP, NGAP]
+        message_type:
+          type: string
+          description: The S1AP or NGAP message name, or UnknownMessage.
+        side:
+          type: string
+          enum: [radio, core]
+        direction:
+          type: string
+          enum: [received, sent]
+        local_address:
+          type: string
+        remote_address:
+          type: string
+        radio:
+          type: [string, "null"]
+          description: The radio's ref, as in /api/v1/radios/{ref}, when known.
+        radio_name:
+          type: [string, "null"]
+          description: The name the radio gave in its S1 Setup or NG Setup, while it is connected.
+        operator:
+          type: [string, "null"]
+          description: The operator's name, when known.
+        raw:
+          type: string
+          format: byte
+          description: The encoded message. Only in GET /api/v1/signalling-messages/{id}.
+        decoded:
+          type: object
+          additionalProperties: true
+          description: The decoded message. Only in GET /api/v1/signalling-messages/{id}.
+        legs:
+          type: array
+          description: The messages sent because of this one, oldest first.
+          items:
+            $ref: "#/components/schemas/SignallingMessageLeg"
+
+    ListSignallingMessagesResponse:
+      type: object
+      required: [items, page, per_page, total_count]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SignallingMessage"
+        page:
+          type: integer
+        per_page:
+          type: integer
+        total_count:
+          type: integer
+
+    SignallingMessageSettings:
+      type: object
+      required: [enabled, retention_days, max_size_gb, stored_bytes]
+      properties:
+        enabled:
+          type: boolean
+        retention_days:
+          type: integer
+          minimum: 1
+          maximum: 365
+        max_size_gb:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          description: Size of the recorded messages on this node above which the oldest are deleted.
+        stored_bytes:
+          type: integer
+          format: int64
+          description: Size of the recorded messages on this node.
+
+    UpdateSignallingMessageSettingsParams:
+      type: object
+      required: [enabled, retention_days, max_size_gb]
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+        retention_days:
+          type: integer
+          minimum: 1
+          maximum: 365
+        max_size_gb:
+          type: integer
+          minimum: 1
+          maximum: 1000
 
   responses:
     Unauthorized:

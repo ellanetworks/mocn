@@ -13,6 +13,7 @@ import (
 	"github.com/ellanetworks/core/sctp"
 	"github.com/ellanetworks/mocn/internal/db"
 	"github.com/ellanetworks/mocn/internal/metrics"
+	"github.com/ellanetworks/mocn/internal/signalling"
 	"github.com/ellanetworks/mocn/internal/tracing"
 )
 
@@ -52,11 +53,15 @@ type push[R any] struct {
 }
 
 func (n *Radio[S, R]) Send(ctx context.Context, msg []byte, stream uint16) error {
-	return n.tx.sendRadio(ctx, n.conn, "", msg, stream)
+	return n.tx.sendRadio(ctx, n, n.conn, "", msg, stream)
 }
 
 func (n *Radio[S, R]) For(operator string) Sender {
 	return operatorRadio[S, R]{n: n, operator: operator}
+}
+
+func (n *Radio[S, R]) Leg() signalling.Leg {
+	return signalling.Leg{Side: metrics.SideRadio, Conn: n.conn, Radio: n}
 }
 
 func (n *Radio[S, R]) Conn() *sctp.SCTPConn {
@@ -114,7 +119,7 @@ type operatorRadio[S, R any] struct {
 }
 
 func (r operatorRadio[S, R]) Send(ctx context.Context, msg []byte, stream uint16) error {
-	return r.n.tx.sendRadio(ctx, r.n.conn, r.operator, msg, stream)
+	return r.n.tx.sendRadio(ctx, r.n, r.n.conn, r.operator, msg, stream)
 }
 
 func (g *Gateway[S, R, I, C]) radioConnected(ctx context.Context, conn *sctp.SCTPConn) {

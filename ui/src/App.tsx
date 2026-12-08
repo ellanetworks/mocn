@@ -10,6 +10,7 @@ import Operators from "@/pages/Operators";
 import Profile from "@/pages/Profile";
 import RadioDetail from "@/pages/RadioDetail";
 import Radios from "@/pages/Radios";
+import SignallingMessages from "@/pages/SignallingMessages";
 import SingleSignOn from "@/pages/SingleSignOn";
 import UserDetail from "@/pages/UserDetail";
 import Users from "@/pages/Users";
@@ -56,6 +57,11 @@ const pages: { path: string; element: ReactElement; permission: Permission }[] =
       path: "/radios/:ref",
       element: <RadioDetail />,
       permission: "radio:read",
+    },
+    {
+      path: "/signalling-messages",
+      element: <SignallingMessages />,
+      permission: "signalling_message:list",
     },
     { path: "/users", element: <Users />, permission: "user:admin" },
     {

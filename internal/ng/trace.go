@@ -140,17 +140,32 @@ func inspect(pdu ngap.PDU, msg []byte) msgInfo {
 	return m
 }
 
+// TS 38.413 clause 9.4.3
+// TS 38.413 clause 9.4.6
+func MessageType(msg []byte) string {
+	if len(msg) < 2 || msg[0]&0x80 != 0 {
+		return unknownMessage
+	}
+
+	return msgInfo{proc: ngap.ProcedureCode(msg[1]), trigger: ngap.TriggeringMessage(msg[0] >> 5 & 0x3)}.messageType()
+}
+
 func (m msgInfo) messageType() string {
 	p, ok := procedures[m.proc]
 	if !ok {
 		return unknownMessage
 	}
 
-	name := map[ngap.TriggeringMessage]string{
-		ngap.TriggeringInitiatingMessage:   p.initiating,
-		ngap.TriggeringSuccessfulOutcome:   p.successful,
-		ngap.TriggeringUnsuccessfulOutcome: p.unsuccessful,
-	}[m.trigger]
+	var name string
+
+	switch m.trigger {
+	case ngap.TriggeringInitiatingMessage:
+		name = p.initiating
+	case ngap.TriggeringSuccessfulOutcome:
+		name = p.successful
+	case ngap.TriggeringUnsuccessfulOutcome:
+		name = p.unsuccessful
+	}
 
 	if name == "" {
 		return unknownMessage
@@ -223,6 +238,8 @@ func traceUE(u *ueContext, p *ngap.RawPDU) {
 
 func (g *Gateway) receiveFromRAN(ctx context.Context, n *ranAssoc, pdu ngap.PDU, msg []byte) (context.Context, trace.Span) {
 	tx := g.core.Transport()
+	ctx = tx.Record(ctx, n.Leg(), msg)
+
 	if !tx.Tracing() {
 		return ctx, trace.SpanFromContext(ctx)
 	}
@@ -240,6 +257,8 @@ func (g *Gateway) receiveFromRAN(ctx context.Context, n *ranAssoc, pdu ngap.PDU,
 
 func (g *Gateway) receiveFromAMF(ctx context.Context, a *amfAssoc, pdu ngap.PDU, msg []byte) (context.Context, trace.Span) {
 	tx := g.core.Transport()
+	ctx = tx.Record(ctx, a.Leg(), msg)
+
 	if !tx.Tracing() {
 		return ctx, trace.SpanFromContext(ctx)
 	}

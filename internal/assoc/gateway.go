@@ -84,7 +84,7 @@ func New[S Setup, R RadioConfig[R], I any, C Equaler[C]](cfg Config, names Names
 		names:    names,
 		proto:    proto,
 		log:      cfg.Logger,
-		tx:       newTransport(names.PPID, names.Protocol, tracer, inspect),
+		tx:       newTransport(names.PPID, names.Protocol, tracer, inspect, cfg.Recorder),
 		cores:    map[string]*Client[I, C]{},
 		stopping: map[*Client[I, C]]struct{}{},
 		radios:   map[*sctp.SCTPConn]*Radio[S, R]{},
@@ -272,6 +272,8 @@ func (g *Gateway[S, R, I, C]) submit(ctx context.Context, l *loop, ops []db.Oper
 }
 
 func (g *Gateway[S, R, I, C]) applyLocked(ops []db.Operator, start bool) []*Client[I, C] {
+	defer func() { g.tx.setOperators(g.operators) }()
+
 	g.operators = g.operators[:0]
 	wanted := map[string]bool{}
 

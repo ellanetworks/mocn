@@ -118,6 +118,13 @@ func Run(ctx context.Context, cfg Config) (err error) {
 
 	m := metrics.New()
 
+	recorder, stopRecorder, err := startRecorder(ctx, database, cfg.DBPath, cfg.Logger)
+	if err != nil {
+		return err
+	}
+
+	defer stopRecorder()
+
 	plane := gtpu.New(gtpu.Config{
 		RANAddress: cfg.UserPlane.Address, RANInterface: cfg.UserPlane.Name, Enabled: cfg.UserPlane.Enabled,
 		Logger: cfg.Logger,
@@ -134,12 +141,12 @@ func Run(ctx context.Context, cfg Config) (err error) {
 
 	s1Gateway := s1.New(s1.Config{
 		Listener: cfg.S1Listener, Operators: database.ListOperators, Allowlist: database.ListAllowedRadios, Metrics: m, TracerProvider: tp, Logger: cfg.Logger,
-		Plane: plane,
+		Plane: plane, Recorder: recorder.recorder,
 	})
 
 	ngGateway := ng.New(ng.Config{
 		Listener: cfg.NGListener, Operators: database.ListOperators, Allowlist: database.ListAllowedRadios, Metrics: m, TracerProvider: tp, Logger: cfg.Logger,
-		Plane: plane,
+		Plane: plane, Recorder: recorder.recorder,
 	})
 
 	tunnels := ipsec.New(ipsec.Config{
@@ -196,27 +203,28 @@ func Run(ctx context.Context, cfg Config) (err error) {
 			Frontend: cfg.Frontend,
 			Ready:    readiness(database, cfg.Logger),
 			Metrics: newRegistry(database, requests, append(append(m.Collectors(s1Gateway, ngGateway),
-				append(plane.Collectors(), tunnels)...), keys.Collectors()...)),
-			Requests:       requests,
-			Auth:           database,
-			OIDC:           liveOIDC,
-			OIDCCookieKey:  secrets.cookieKey,
-			Operators:      store,
-			RadioAllowlist: store,
-			Certificates:   store,
-			UserPlane:      cfg.UserPlane.Enabled,
-			Plane:          plane,
-			IPsec:          tunnels,
-			S1:             s1Gateway,
-			NG:             ngGateway,
-			SecureCookie:   cfg.TLS != nil,
-			JWTSecret:      secrets.jwt,
-			Encryption:     encryptionSvc,
-			EncryptionKey:  cfg.Encryption.Key.Type,
-			BcryptCost:     cfg.BcryptCost,
-			TracerProvider: tp,
-			Now:            time.Now,
-			Logger:         cfg.Logger,
+				append(plane.Collectors(), tunnels)...), append(keys.Collectors(), recorder.recorder.Collectors()...)...)),
+			Requests:           requests,
+			Auth:               database,
+			OIDC:               liveOIDC,
+			OIDCCookieKey:      secrets.cookieKey,
+			Operators:          store,
+			RadioAllowlist:     store,
+			Certificates:       store,
+			UserPlane:          cfg.UserPlane.Enabled,
+			Plane:              plane,
+			IPsec:              tunnels,
+			S1:                 s1Gateway,
+			NG:                 ngGateway,
+			SignallingMessages: recorder.service,
+			SecureCookie:       cfg.TLS != nil,
+			JWTSecret:          secrets.jwt,
+			Encryption:         encryptionSvc,
+			EncryptionKey:      cfg.Encryption.Key.Type,
+			BcryptCost:         cfg.BcryptCost,
+			TracerProvider:     tp,
+			Now:                time.Now,
+			Logger:             cfg.Logger,
 		}),
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readTimeout,

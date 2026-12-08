@@ -13,7 +13,7 @@ The operators and radios are not in this file: they are in the database, and set
 - `logging` (object, optional): The logging configuration.
     - `level` (string, optional): The log level: `debug`, `info`, `warn`, or `error`. Default `info`.
 - `db` (object): The database configuration.
-    - `path` (string): The path to the SQLite database file.
+    - `path` (string): The path to the SQLite database file. The [signalling messages](api/signalling_messages.md) are in `signalling_messages.db`, in the same directory.
 - `api` (object, optional): The HTTP API and UI.
     - `address` (string, optional): The IP address to listen on. Default `0.0.0.0`.
     - `port` (int, optional): The TCP port to listen on. Default `5030`.

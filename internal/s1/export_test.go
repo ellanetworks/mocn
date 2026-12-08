@@ -6,6 +6,7 @@ import (
 	"github.com/ellanetworks/core/s1ap"
 	"github.com/ellanetworks/mocn/internal/db"
 	"github.com/ellanetworks/mocn/internal/metrics"
+	"github.com/ellanetworks/mocn/internal/signalling"
 	"github.com/prometheus/client_golang/prometheus"
 )
 
@@ -24,7 +25,7 @@ func (g *Gateway) OverloadCounter() *prometheus.CounterVec {
 func (g *Gateway) CloseMMESends() {
 	g.relay.mu.Lock()
 	g.relay.sendMME = func(ctx context.Context, a *mmeAssoc, msg []byte, stream uint16) error {
-		return g.core.Transport().Send(ctx, metrics.SideCore, nil, a.Operator(), msg, stream)
+		return g.core.Transport().Send(ctx, signalling.Leg{Side: metrics.SideCore}, a.Operator(), msg, stream)
 	}
 	g.relay.mu.Unlock()
 }
