@@ -1,5 +1,5 @@
 ---
-description: Step-by-step instructions to deploy Ella MOCN on Google Cloud or AWS, with radios connecting from a site over IPsec.
+description: Step-by-step instructions to deploy Ella MOCN on Google Cloud, AWS or Azure, with radios connecting from a site over IPsec.
 ---
 
 # Deploy in the Cloud
@@ -7,7 +7,28 @@ description: Step-by-step instructions to deploy Ella MOCN on Google Cloud or AW
 This guide runs Ella MOCN in the cloud while your radios stay on site. Radios reach Ella MOCN through a VPN gateway, and Ella MOCN reaches each operator over IPsec from a fixed public address.
 
 !!! note
-    This guide uses cloud instances. Ella MOCN can also run on managed Kubernetes, such as GKE or EKS. See the [Kubernetes requirements](../reference/system_reqs.md#kubernetes).
+    This guide uses cloud instances. Ella MOCN can also run on managed Kubernetes, such as GKE, EKS or AKS. See the [Kubernetes requirements](../reference/system_reqs.md#kubernetes).
+
+=== "Google Cloud"
+
+    <figure markdown="span">
+      ![Ella MOCN running in Google Cloud](../images/cloud_gcp.svg){ width="800" }
+      <figcaption>Ella MOCN running in Google Cloud</figcaption>
+    </figure>
+
+=== "AWS"
+
+    <figure markdown="span">
+      ![Ella MOCN running in AWS](../images/cloud_aws.svg){ width="800" }
+      <figcaption>Ella MOCN running in AWS</figcaption>
+    </figure>
+
+=== "Azure"
+
+    <figure markdown="span">
+      ![Ella MOCN running in Azure](../images/cloud_azure.svg){ width="800" }
+      <figcaption>Ella MOCN running in Azure</figcaption>
+    </figure>
 
 ## Prerequisites
 
@@ -25,6 +46,13 @@ This guide runs Ella MOCN in the cloud while your radios stay on site. Radios re
     - An AWS account and the `aws` CLI, with the Session Manager plugin.
 
     The examples use `203.0.113.10` for the site's public address, `192.168.1.50` for the radio, the default VPC (`172.31.0.0/16`) in `us-east-1`, and `172.31.128.0/24` for the radio subnet.
+
+=== "Azure"
+
+    - An Azure subscription and the `az` CLI, with the `bastion` and `ssh` extensions.
+    - An SSH key at `~/.ssh/id_ed25519`.
+
+    The examples use `203.0.113.10` for the site's public address, `192.168.1.50` for the radio, and `10.10.0.0/16` for the virtual network in `eastus`, with `10.10.2.0/24` for the radio subnet.
 
 ## 1. Prepare the project
 
@@ -116,6 +144,43 @@ This guide runs Ella MOCN in the cloud while your radios stay on site. Radios re
 
     The output is Ella MOCN's address towards the operators, e.g. `198.51.100.20`.
 
+=== "Azure"
+
+    Create the resource group:
+
+    ```shell
+    az group create -n ella-mocn -l eastus
+    G="-g ella-mocn"
+    ```
+
+    Create the virtual network, with subnets for Ella MOCN, the radios, the VPN gateway and Bastion:
+
+    ```shell
+    az network vnet create $G -n ella-vnet --address-prefixes 10.10.0.0/16 --subnet-name ella --subnet-prefixes 10.10.1.0/24
+    az network vnet subnet create $G --vnet-name ella-vnet -n ran --address-prefixes 10.10.2.0/24
+    az network vnet subnet create $G --vnet-name ella-vnet -n GatewaySubnet --address-prefixes 10.10.255.0/27
+    az network vnet subnet create $G --vnet-name ella-vnet -n AzureBastionSubnet --address-prefixes 10.10.254.0/26
+    ```
+
+    Give Ella MOCN internet access through a fixed address:
+
+    ```shell
+    az network public-ip create $G -n ella-mocn-nat-ip --sku StandardV2 --allocation-method Static
+    az network nat gateway create $G -n ella-mocn-nat --sku StandardV2 --public-ip-addresses ella-mocn-nat-ip
+    az network vnet subnet update $G --vnet-name ella-vnet -n ella --nat-gateway ella-mocn-nat
+    az network public-ip show $G -n ella-mocn-nat-ip --query ipAddress -o tsv
+    ```
+
+    The output is Ella MOCN's address towards the operators, e.g. `198.51.100.20`.
+
+    Create a Bastion host to reach SSH and the UI:
+
+    ```shell
+    az network public-ip create $G -n ella-bastion-ip --sku Standard
+    az network bastion create $G -n ella-bastion --vnet-name ella-vnet --public-ip-address ella-bastion-ip \
+      --sku Standard --enable-tunneling
+    ```
+
 ## 2. Create the VPN gateway
 
 === "Google Cloud"
@@ -169,6 +234,31 @@ This guide runs Ella MOCN in the cloud while your radios stay on site. Radios re
     echo $GW
     ```
 
+=== "Azure"
+
+    Create the VPN gateway. This can take 45 minutes:
+
+    ```shell
+    az network public-ip create $G -n radio-vpn-ip --sku Standard --zone 1 2 3
+    az network vnet-gateway create $G -n radio-vpn --vnet ella-vnet --public-ip-addresses radio-vpn-ip \
+      --gateway-type Vpn --vpn-type RouteBased --sku VpnGw1AZ
+    GW=$(az network public-ip show $G -n radio-vpn-ip --query ipAddress -o tsv)
+    echo $GW
+    ```
+
+    Create a local network gateway for the site, a pre-shared key, and the connection:
+
+    ```shell
+    az network local-gateway create $G -n radio-site --gateway-ip-address 203.0.113.10 --local-address-prefixes 192.168.1.50/32
+    head -c 32 /dev/urandom | base64 | tr -d '/+=' | head -c 32 > radio-vpn.psk
+    az network vpn-connection create $G -n radio-tunnel --vnet-gateway1 radio-vpn --local-gateway2 radio-site \
+      --shared-key "$(cat radio-vpn.psk)"
+    az network vpn-connection ipsec-policy add $G --connection-name radio-tunnel \
+      --ike-encryption AES256 --ike-integrity SHA256 --dh-group DHGroup14 \
+      --ipsec-encryption AES256 --ipsec-integrity SHA256 --pfs-group PFS2048 \
+      --sa-lifetime 27000 --sa-max-size 102400000
+    ```
+
 ## 3. Create the instance
 
 === "Google Cloud"
@@ -203,6 +293,18 @@ This guide runs Ella MOCN in the cloud while your radios stay on site. Radios re
     echo $ID
     ```
 
+=== "Azure"
+
+    Create the instance, at `10.10.1.10` on the `ella` subnet and `10.10.2.10` on the radio subnet:
+
+    ```shell
+    az network nic create $G -n ella-mocn-nic0 --vnet-name ella-vnet --subnet ella --private-ip-address 10.10.1.10
+    az network nic create $G -n ella-mocn-nic1 --vnet-name ella-vnet --subnet ran --private-ip-address 10.10.2.10
+    az vm create $G -n ella-mocn --zone 1 --size Standard_D2as_v7 \
+      --image Canonical:ubuntu-24_04-lts:server:latest --nics ella-mocn-nic0 ella-mocn-nic1 \
+      --admin-username azureuser --ssh-key-values ~/.ssh/id_ed25519.pub
+    ```
+
 ## 4. Install Ella MOCN
 
 Connect to the instance:
@@ -217,6 +319,13 @@ Connect to the instance:
 
     ```shell
     aws ssm start-session --target $ID
+    ```
+
+=== "Azure"
+
+    ```shell
+    az network bastion ssh $G -n ella-bastion --target-resource-id $(az vm show $G -n ella-mocn --query id -o tsv) \
+      --auth-type ssh-key --username azureuser --ssh-key ~/.ssh/id_ed25519
     ```
 
 Route traffic to the radio through the radio network, with packets small enough for the VPN tunnel:
@@ -261,6 +370,24 @@ Route traffic to the radio through the radio network, with packets small enough 
     sudo netplan apply
     ```
 
+=== "Azure"
+
+    ```shell
+    sudo tee /etc/netplan/60-ella-mocn.yaml <<'EOF'
+    network:
+      version: 2
+      ethernets:
+        eth1:
+          dhcp4: true
+          routes:
+            - to: 192.168.1.50/32
+              via: 10.10.2.1
+              mtu: 1300
+    EOF
+    sudo chmod 600 /etc/netplan/60-ella-mocn.yaml
+    sudo netplan apply
+    ```
+
 Set `RAN_IF` to the instance's interface on the radio network:
 
 === "Google Cloud"
@@ -273,6 +400,12 @@ Set `RAN_IF` to the instance's interface on the radio network:
 
     ```shell
     RAN_IF=ens6
+    ```
+
+=== "Azure"
+
+    ```shell
+    RAN_IF=eth1
     ```
 
 Stop the host from forwarding traffic between the radio network and the operators:
@@ -348,6 +481,13 @@ On your machine, forward the UI:
     aws ssm start-session --target $ID --document-name AWS-StartPortForwardingSession --parameters portNumber=5030,localPortNumber=5030
     ```
 
+=== "Azure"
+
+    ```shell
+    az network bastion tunnel $G -n ella-bastion --target-resource-id $(az vm show $G -n ella-mocn --query id -o tsv) \
+      --resource-port 5030 --port 5030
+    ```
+
 Open `http://localhost:5030` and create the first user.
 
 ## 6. Connect the operator
@@ -396,6 +536,23 @@ Configure an IPsec tunnel on the radio:
 
     Set the radio's MME (4G) or AMF (5G) address to `172.31.128.10`.
 
+=== "Azure"
+
+    | Setting | Value |
+    |---|---|
+    | Peer | The VPN gateway address (`$GW`) |
+    | IKE version | IKEv2 |
+    | Authentication | The pre-shared key in `radio-vpn.psk` |
+    | Local ID | The site's public address, e.g. `203.0.113.10` |
+    | Remote ID | The VPN gateway address |
+    | Local subnet | `192.168.1.50/32` |
+    | Remote subnet | `10.10.0.0/16` |
+    | IKE and ESP | AES-256, SHA-256, DH group 14 (MODP 2048) |
+    | IKE lifetime | 8 h or less |
+    | IPsec SA lifetime | 7.5 h or less |
+
+    Set the radio's MME (4G) or AMF (5G) address to `10.10.2.10`.
+
 Broadcast one of the operator's PLMNs on the radio, then restart it.
 
 ## 8. Verify
@@ -417,6 +574,14 @@ Check that the tunnel to the site is up:
     ```
 
     The output is `UP`.
+
+=== "Azure"
+
+    ```shell
+    az network vpn-connection show $G -n radio-tunnel --query connectionStatus -o tsv
+    ```
+
+    The output is `Connected`.
 
 In the UI:
 
