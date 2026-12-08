@@ -1,6 +1,10 @@
 #!/bin/bash
 set -euo pipefail
 
+if [ -n "${CORE_TESTER_SRC:-}" ]; then
+	CORE_TESTER_SRC=$(realpath "$CORE_TESTER_SRC")
+fi
+
 cd "$(dirname "$0")"
 
 OCUDU_TAG=$(./ocudu/tag.sh)
@@ -9,15 +13,23 @@ export E2E_API_PORT=${E2E_API_PORT:-5032}
 export E2E_API=http://127.0.0.1:$E2E_API_PORT
 export E2E_CORE_API_PORT=${E2E_CORE_API_PORT:-5033}
 export E2E_CORE_API=http://127.0.0.1:$E2E_CORE_API_PORT
+export E2E_IMS_API_PORT=${E2E_IMS_API_PORT:-5034}
+export E2E_IMS_API=http://127.0.0.1:$E2E_IMS_API_PORT
+export E2E_PSAP_API_PORT=${E2E_PSAP_API_PORT:-5035}
+export E2E_PSAP_API=http://127.0.0.1:$E2E_PSAP_API_PORT
 artifacts=${E2E_ARTIFACTS:-$PWD/.artifacts}
+core_tester_context=
 
 finish() {
 	local rc=$?
 	rm -f "$artifacts/e2e.test"
+	if [ -n "$core_tester_context" ]; then
+		rm -rf "$core_tester_context"
+	fi
 	if [ "$rc" -ne 0 ]; then
 		mkdir -p "$artifacts"
 		docker compose ps -a || true
-		for svc in mocn segw ella-core router open5gs-b open5gs-5g-b srsenb srsue srsenb-b srsue-b gnb srsue-5g gnb-b srsue-5g-b gnb-c srsue-5g-c; do
+		for svc in mocn segw ella-core router open5gs-b open5gs-5g-b srsenb srsue srsenb-b srsue-b gnb srsue-5g gnb-b srsue-5g-b gnb-c srsue-5g-c ims psap core-tester; do
 			docker compose logs --no-color "$svc" >"$artifacts/$svc.log" 2>&1 || true
 		done
 		docker compose cp open5gs-b:/var/log/open5gs "$artifacts/open5gs-b" >/dev/null 2>&1 || true
@@ -47,6 +59,15 @@ finish() {
 trap finish EXIT
 
 mkdir -p "$artifacts"
+
+if [ -n "${CORE_TESTER_SRC:-}" ]; then
+	core_tester_context=$(mktemp -d)
+	git -C "$CORE_TESTER_SRC" ls-files -z --cached --others --exclude-standard |
+		rsync -a --from0 --files-from=- --ignore-missing-args "$CORE_TESTER_SRC/" "$core_tester_context/"
+	export CORE_TESTER_CONTEXT=$core_tester_context
+	export COMPOSE_FILE=compose.yaml:core-tester/local-src.yaml
+fi
+
 go run ./pkigen .pki file:///pki/ca.crl
 
 docker compose pull --quiet --ignore-buildable --policy missing &

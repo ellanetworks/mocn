@@ -154,7 +154,7 @@ func BenchmarkTNLRewrite(b *testing.B) {
 			b.Fatal(err)
 		}
 
-		if err := r.tnlDownlinkLocked(u, p, nil); err != nil {
+		if _, err := r.tnlDownlinkLocked(u, p, nil); err != nil {
 			b.Fatal(err)
 		}
 
@@ -166,7 +166,7 @@ func BenchmarkTNLRewrite(b *testing.B) {
 			b.Fatal(err)
 		}
 
-		if err := r.tnlUplinkLocked(u, p); err != nil {
+		if _, err := r.tnlUplinkLocked(u, p); err != nil {
 			b.Fatal(err)
 		}
 

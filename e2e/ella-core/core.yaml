@@ -16,5 +16,7 @@ interfaces:
   api:
     address: "0.0.0.0"
     port: 5002
+  diameter:
+    address: "10.90.0.14"
 datapath:
   attach-mode: "xdp-generic"

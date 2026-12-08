@@ -58,6 +58,7 @@ type ueInfo struct {
 	source    ngap.AMFUENGAPID
 	tunnels   gtpu.Session
 	path      *gtpu.Path
+	refused   []refusal
 }
 
 type (

@@ -54,6 +54,7 @@ type ueInfo struct {
 	source    s1ap.MMEUES1APID
 	tunnels   gtpu.Session
 	path      *gtpu.Path
+	refused   []refusal
 }
 
 type (

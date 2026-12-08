@@ -1,0 +1,5 @@
+services:
+  core-tester:
+    build:
+      additional_contexts:
+        core: ${CORE_TESTER_CONTEXT:?run through run.sh with CORE_TESTER_SRC set}

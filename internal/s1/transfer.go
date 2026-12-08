@@ -169,7 +169,8 @@ func (r *relay) uplink(ctx context.Context, n *ranAssoc, log *slog.Logger, p *s1
 
 	r.updateLocation(u, p)
 
-	if err := r.tnlUplinkLocked(u, p); err != nil {
+	refused, err := r.tnlUplinkLocked(u, p)
+	if err != nil && !errors.Is(err, errNoERABRelayed) {
 		r.mu.Unlock()
 		r.abort(ctx, log, u, proc, err)
 
@@ -178,6 +179,17 @@ func (r *relay) uplink(ctx context.Context, n *ranAssoc, log *slog.Logger, p *s1
 
 	mmeID, mmeENBID, mme := u.CoreID, u.CoreRANID, u.Core
 	r.mu.Unlock()
+
+	r.refused(ctx, log, u, proc, refused)
+
+	if err != nil {
+		tracing.SpanFailed(ctx, assoc.ErrTypeError)
+		sendTo(ctx, mme, log, "INITIAL CONTEXT SETUP FAILURE", &s1ap.InitialContextSetupFailure{
+			MMEUES1APID: &mmeID, ENBUES1APID: &mmeENBID, Cause: new(causeTransportResource),
+		}, true)
+
+		return
+	}
 
 	enbID := &mmeENBID
 	if ids.enb == nil {
@@ -271,7 +283,20 @@ func (r *relay) downlink(ctx context.Context, a *mmeAssoc, log *slog.Logger, p *
 		stale = r.supersededLocked(u, a)
 	}
 
-	if err := r.tnlDownlinkLocked(u, p, stale); err != nil {
+	refused, err := r.tnlDownlinkLocked(u, p, stale)
+	if errors.Is(err, errNoERABRelayed) {
+		u.Ext.refused = nil
+		mmeID, mmeENBID := u.CoreID, u.CoreRANID
+		r.mu.Unlock()
+
+		r.refused(ctx, log, u, p.ProcedureCode(), refused)
+		tracing.SpanFailed(ctx, assoc.ErrTypeError)
+		refuseAll(ctx, a, log, p.ProcedureCode(), mmeID, mmeENBID, refused)
+
+		return
+	}
+
+	if err != nil {
 		r.mu.Unlock()
 		r.abort(ctx, log, u, p.ProcedureCode(), err)
 
@@ -284,6 +309,8 @@ func (r *relay) downlink(ctx context.Context, a *mmeAssoc, log *slog.Logger, p *
 
 	ranMMEID, enbID, ran, told, mmeID, plmn := u.RANCoreID, u.RANID, u.RAN, u.Ext.told, u.CoreID, u.PLMN
 	r.mu.Unlock()
+
+	r.refused(ctx, log, u, p.ProcedureCode(), refused)
 
 	var out []byte
 

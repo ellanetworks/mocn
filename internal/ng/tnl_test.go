@@ -4,6 +4,7 @@ import (
 	"net/netip"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/ellanetworks/core/ngap"
 	"github.com/ellanetworks/mocn/internal/db"
@@ -345,10 +346,10 @@ func TestAggregatedFailsClosed(t *testing.T) {
 		}},
 	})
 
-	expect(t, amf, "initiating", ngap.ProcNGReset, ngap.ParseNGReset)
-	expect(t, gnb, "initiating", ngap.ProcNGReset, ngap.ParseNGReset)
+	expectSessionsRefusedByTheGateway(t, amf, ue, 1)
+	gnb.Quiet(t, 200*time.Millisecond)
 
-	if plane.Tunnels() != 0 || len(h.gw.UEs()) != 0 {
+	if plane.Tunnels() != 0 || len(h.gw.UEs()) != 1 {
 		t.Fatalf("%d tunnels, %d UEs", plane.Tunnels(), len(h.gw.UEs()))
 	}
 }
@@ -369,10 +370,10 @@ func TestAggregatedUndecodableTransferFailsClosed(t *testing.T) {
 		}},
 	})
 
-	expect(t, amf, "initiating", ngap.ProcNGReset, ngap.ParseNGReset)
-	expect(t, gnb, "initiating", ngap.ProcNGReset, ngap.ParseNGReset)
+	expectSessionsRefusedByTheGateway(t, amf, ue, 1)
+	gnb.Quiet(t, 200*time.Millisecond)
 
-	if plane.Tunnels() != 0 || len(h.gw.UEs()) != 0 {
+	if plane.Tunnels() != 0 || len(h.gw.UEs()) != 1 {
 		t.Fatalf("%d tunnels, %d UEs", plane.Tunnels(), len(h.gw.UEs()))
 	}
 }

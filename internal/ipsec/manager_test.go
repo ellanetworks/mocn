@@ -689,12 +689,11 @@ func TestRun(t *testing.T) {
 		h.f.mu.Lock()
 		defer h.f.mu.Unlock()
 
-		return strings.Contains(h.logs.String(), "IPsec tunnel down") && h.f.sas["mocn-1"] != nil
-	})
+		logs := h.logs.String()
 
-	if !strings.Contains(h.logs.String(), `msg="deleting IKE_SA mocn-1[3] between 192.0.2.1...203.0.113.1" component=charon group=IKE operator=A`) {
-		t.Fatalf("logs = %s", h.logs.String())
-	}
+		return strings.Contains(logs, "IPsec tunnel down") && h.f.sas["mocn-1"] != nil &&
+			strings.Contains(logs, `msg="deleting IKE_SA mocn-1[3] between 192.0.2.1...203.0.113.1" component=charon group=IKE operator=A`)
+	})
 
 	cancel()
 	<-done

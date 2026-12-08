@@ -1,0 +1,25 @@
+logging:
+  level: debug
+db:
+  path: /ims.db
+api:
+  address: 10.90.0.50
+  port: 5020
+sip:
+  addresses: ["10.90.3.5"]
+pcscf:
+  port: 5060
+  ipsec:
+    server_port: 5063
+    client_ports: [5064, 5065]
+icscf:
+  port: 5070
+scscf:
+  port: 5080
+ecscf: {}
+ibcf:
+  external:
+    addresses:
+      - address: 10.90.0.50
+diameter:
+  address: 10.90.0.50
