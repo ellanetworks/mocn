@@ -18,4 +18,6 @@ Ongoing management and maintenance of a running Ella MOCN deployment.
 - [Configure Single Sign-On](configure_single_sign_on.md)
 - [Manage Single Sign-On Users](manage_single_sign_on_users.md)
 - [Back Up and Restore](back_up_and_restore.md)
+- [Use an HSM](use_an_hsm.md)
+- [Change the Encryption Key](change_the_encryption_key.md)
 - [Upgrade](upgrade.md)

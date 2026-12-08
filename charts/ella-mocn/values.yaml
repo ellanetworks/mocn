@@ -42,6 +42,10 @@ api:
   tls:
     secretName: ""
 
+encryption:
+  secretName: ""
+  previousSecretName: ""
+
 ingress:
   enabled: false
   className: ""

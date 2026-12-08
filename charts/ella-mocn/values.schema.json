@@ -173,6 +173,21 @@
       },
       "description": "User-plane aggregation."
     },
+    "encryption": {
+      "type": "object",
+      "description": "Encryption at rest.",
+      "properties": {
+        "secretName": {
+          "type": "string",
+          "description": "Secret that holds the encryption key file in its key key. Without it, the chart generates the key in the <release>-encryption Secret, which uninstalling the release keeps. Required with helm template and tools that render with it, such as Argo CD. Unused when config.encryption.key is set."
+        },
+        "previousSecretName": {
+          "type": "string",
+          "description": "Secret that holds the previous encryption key file in its key key, during a change of encryption key."
+        }
+      },
+      "additionalProperties": false
+    },
     "config": {
       "type": "object",
       "description": "Ella MOCN configuration file content, merged over the settings the chart manages."

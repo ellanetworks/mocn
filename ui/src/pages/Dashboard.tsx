@@ -426,6 +426,20 @@ function SystemItem({
   );
 }
 
+const ENCRYPTION_KEYS: Record<string, { label: string; hint: string }> = {
+  file: {
+    label: "File",
+    hint: "A key file protects the stored IPsec keys and login secrets.",
+  },
+  pkcs11: {
+    label: "HSM",
+    hint: "A key on an HSM protects the stored IPsec keys and login secrets. The key never leaves the HSM.",
+  },
+};
+
+const LOCKED_HINT =
+  "The MOCN cannot use its encryption key: logins fail and IPsec tunnels cannot come up, but radios stay connected. It unlocks once the key is back.";
+
 const TILE = { xs: 12, sm: "grow" } as const;
 
 export default function Dashboard() {
@@ -444,13 +458,15 @@ export default function Dashboard() {
   const status = useQuery({
     queryKey: ["status"],
     queryFn: getStatus,
-    staleTime: Infinity,
+    refetchInterval: DASHBOARD_REFRESH_MS,
   });
 
   const samples = metrics.data ?? [];
   const metricsLoading = metrics.isPending;
   const metricsFailed = failedToLoad(metrics);
   const aggregation = status.data?.user_plane_aggregation;
+  const encryptionKey = ENCRYPTION_KEYS[status.data?.encryption_key ?? ""];
+  const locked = status.data?.encryption_locked === true;
 
   const radios = sumOf(samples, "ellamocn_radio_associations", {
     state: "up",
@@ -593,6 +609,23 @@ export default function Dashboard() {
                             ? ""
                             : ` · ${Math.round(fullest * 100)}% full`
                         }`}
+                </SystemItem>
+                <SystemItem
+                  label="Encryption Key"
+                  hint={
+                    locked
+                      ? LOCKED_HINT
+                      : (encryptionKey?.hint ??
+                        "Where the encryption key of this MOCN is.")
+                  }
+                >
+                  {locked ? (
+                    <Box component="span" sx={{ color: "error.main" }}>
+                      Locked
+                    </Box>
+                  ) : (
+                    (encryptionKey?.label ?? "N/A")
+                  )}
                 </SystemItem>
               </Grid>
             )}

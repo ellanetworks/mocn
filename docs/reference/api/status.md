@@ -6,7 +6,7 @@ description: RESTful API reference for viewing the status and health of Ella MOC
 
 ## Get the Status
 
-This path returns the version of the MOCN, whether it is initialized, and whether user-plane aggregation is enabled.
+This path returns the status of the MOCN.
 
 | Method | Path             |
 | ------ | ---------------- |
@@ -20,6 +20,8 @@ This path returns the version of the MOCN, whether it is initialized, and whethe
 | `revision`    | string  | Git commit of the build. Empty in development builds. |
 | `initialized` | boolean | Whether the first user exists. See [Initialize](initialize.md). |
 | `user_plane_aggregation` | boolean | Whether operators can use user-plane aggregation: `ran.user_plane.enabled` in the configuration file. |
+| `encryption_key` | string | Where the [encryption key](../../explanation/encryption_at_rest.md#the-encryption-key) is: `file`, a key file, or `pkcs11`, an HSM. The `encryption.key.type` of the [configuration file](../config_file.md). |
+| `encryption_locked` | boolean | Whether Ella MOCN is [locked](../../explanation/encryption_at_rest.md#locked-state): it cannot use its encryption key. |
 
 ### Sample Response
 
@@ -29,24 +31,24 @@ This path returns the version of the MOCN, whether it is initialized, and whethe
         "version": "v0.0.1",
         "revision": "",
         "initialized": true,
-        "user_plane_aggregation": false
+        "user_plane_aggregation": false,
+        "encryption_key": "file",
+        "encryption_locked": false
     }
 }
 ```
 
 ## Check Liveness
 
-This path answers while the process serves HTTP.
+This path returns whether the MOCN is alive.
 
 | Method | Path            |
 | ------ | --------------- |
 | GET    | `/api/v1/livez` |
 
-It answers `204 No Content`.
-
 ## Check Readiness
 
-This path returns whether the MOCN is ready to receive traffic. The response has `Cache-Control: no-store`.
+This path returns whether the MOCN is ready to receive traffic.
 
 | Method | Path             |
 | ------ | ---------------- |

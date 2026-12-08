@@ -4,7 +4,7 @@ description: RESTful API reference for the runtime profiles of Ella MOCN.
 
 # Pprof
 
-These paths serve the [net/http/pprof](https://pkg.go.dev/net/http/pprof) API. They require Admin, and accept an API token.
+These paths serve the [net/http/pprof](https://pkg.go.dev/net/http/pprof) API.
 
 ## Profiling Endpoints
 
@@ -27,5 +27,5 @@ These paths serve the [net/http/pprof](https://pkg.go.dev/net/http/pprof) API. T
 | --------- | ----- | ----------- |
 | `seconds` | `profile`, `trace` | Duration of the capture. |
 | `seconds` | `allocs`, `goroutine`, `heap` | Returns the difference of the profile over this duration. |
-| `debug` | `allocs`, `goroutine`, `heap`, `threadcreate` | `0`: protobuf. `1`: text. `2` (`goroutine`): stack traces in the format of a panic. |
+| `debug` | `allocs`, `goroutine`, `heap`, `threadcreate` | Output format. |
 | `gc` | `heap` | `1`: runs a garbage collection first. |

@@ -4,11 +4,11 @@ description: RESTful API reference for viewing the UE connections that Ella MOCN
 
 # UE Connections
 
-A UE connection is a UE-associated logical S1-connection or NG-connection that Ella MOCN relays between a radio and an operator's MME or AMF. UE connections are learned at runtime, not stored.
+A UE connection is a UE-associated S1 or NG connection that Ella MOCN relays between a radio and an operator's core.
 
 ## List UE Connections
 
-This path returns the UE connections, oldest first.
+This path returns the UE connections.
 
 | Method | Path                     |
 | ------ | ------------------------ |

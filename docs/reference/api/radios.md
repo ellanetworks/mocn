@@ -4,11 +4,11 @@ description: RESTful API reference for viewing the radios connected to Ella MOCN
 
 # Radios
 
-Radios are the eNodeBs with an S1 association and the gNodeBs with an NG association to Ella MOCN. They are learned at runtime, not stored.
+Radios are the eNodeBs and gNodeBs connected to Ella MOCN.
 
 ## List Radios
 
-This path returns the radios, oldest association first.
+This path returns the radios.
 
 | Method | Path             |
 | ------ | ---------------- |
@@ -54,8 +54,6 @@ This path returns the radios, oldest association first.
 | `connected_at`                     | string | When the SCTP association was established. |
 | `tnl_addresses`                    | array  | Addresses of the radio. |
 | `ue_connections`                   | int    | UE-associated logical S1-connections or NG-connections from the radio. |
-
-In the `setup_failed` state, `global_enb_id`, `global_gnb_id`, `name`, `supported_tas` and `default_paging_drx` are those of the rejected S1 SETUP REQUEST or NG SETUP REQUEST, and `ue_connections` is `0`.
 
 ### Radio Ref
 
@@ -189,7 +187,7 @@ In the `setup_failed` state, `global_enb_id`, `global_gnb_id`, `name`, `supporte
 
 ## Get a Radio
 
-This path returns a radio, with its UE connections by operator. To list its UE connections, use [`GET /api/v1/ue-connections?radio={ref}`](ue_connections.md#list-ue-connections).
+This path returns a radio.
 
 | Method | Path                   |
 | ------ | ---------------------- |

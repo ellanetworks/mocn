@@ -29,3 +29,7 @@ Ella MOCN implements 3GPP-standard interfaces for signalling.
 ### GTP-U (TS 29.281)
 
 - **User plane.** Relayed between the radios and the operators' gateways, with user-plane aggregation.
+
+### Security assurance (TS 33.117)
+
+- **Secrets at rest.** IPsec pre-shared keys and private keys, and the secrets of logins and single sign-on, are encrypted at rest (TS 33.117 §4.2.3.2.3). Passwords are stored as salted bcrypt hashes, and tokens as hashes. See [Encryption at Rest](../explanation/encryption_at_rest.md).

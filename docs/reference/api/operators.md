@@ -4,11 +4,11 @@ description: RESTful API reference for managing the operators that share Ella MO
 
 # Operators
 
-An operator is a core network that shares the radios through Ella MOCN: its PLMNs, the Global eNB ID and Global gNB ID with which Ella MOCN presents itself to its core, and its MMEs and AMFs.
+An operator is a core network that shares the radios through Ella MOCN.
 
 ## List Operators
 
-This path returns the operators, sorted by name, with the state of their MMEs and AMFs.
+This path returns the operators.
 
 | Method | Path                |
 | ------ | ------------------- |
@@ -144,7 +144,7 @@ This path returns the operators, sorted by name, with the state of their MMEs an
 
 ### MME Status
 
-The state of an MME, learned from its S1 association and not stored.
+The state of an MME.
 
 | Field                   | Type   | Description |
 | ----------------------- | ------ | ----------- |
@@ -165,7 +165,7 @@ The state of an MME, learned from its S1 association and not stored.
 
 ### User-Plane Status
 
-The state of the operator's user plane, derived from the host's routes and not stored.
+The state of the operator's user plane.
 
 | Field        | Type   | Description |
 | ------------ | ------ | ----------- |
@@ -191,7 +191,7 @@ The state of the operator's IPsec tunnel.
 
 ### AMF Status
 
-The state of an AMF, learned from its NG association and not stored.
+The state of an AMF.
 
 | Field                   | Type   | Description |
 | ----------------------- | ------ | ----------- |
@@ -214,7 +214,7 @@ The state of an AMF, learned from its NG association and not stored.
 
 ## Get an Operator
 
-This path returns an operator, with the state of its MMEs and AMFs and its UE connections by radio.
+This path returns an operator.
 
 | Method | Path                       |
 | ------ | -------------------------- |
@@ -305,7 +305,7 @@ The fields of [List Operators](#list-operators), plus:
 
 ## Create an Operator
 
-Creates an operator, and returns it as [Get an Operator](#get-an-operator) does.
+This path creates an operator.
 
 | Method | Path                |
 | ------ | ------------------- |
@@ -343,9 +343,7 @@ Creates an operator, and returns it as [Get an Operator](#get-an-operator) does.
 | `ipsec.operator_ca`           | string  | With `certificate` | The certificates Ella MOCN trusts for the SeGW, in PEM: its CA certificates, or its self-signed certificate. |
 | `ipsec.psk`                   | string  | With `psk`, unless a key is stored | The pre-shared key. Absent keeps the stored key. |
 | `ipsec.inner_addresses`       | array   | Yes      | Ella MOCN's addresses inside the tunnel, as agreed with the operator. |
-| `ipsec.operator_networks`     | array   | Yes      | The operator's networks reached through the tunnel. They hold the `mmes` and `amfs` addresses. |
-
-The read-only fields of the responses, `mmes[].status`, `amfs[].status`, `user_plane.status`, `ipsec.status`, `ipsec.psk_set`, `ipsec.certificate`, `ipsec.csr`, `ue_connections` and `ue_connections_by_radio`, are ignored. Other unknown fields get `400`.
+| `ipsec.operator_networks`     | array   | Yes      | The operator's networks reached through the tunnel. |
 
 ### Sample Request
 
@@ -441,7 +439,7 @@ The read-only fields of the responses, `mmes[].status`, `amfs[].status`, `user_p
 
 ## Update an Operator
 
-Replaces an operator. Takes the request body of [Create an Operator](#create-an-operator).
+This path replaces an operator, with the request body of [Create an Operator](#create-an-operator).
 
 | Method | Path                       |
 | ------ | -------------------------- |
@@ -474,7 +472,7 @@ Replaces an operator. Takes the request body of [Create an Operator](#create-an-
 
 ## Delete an Operator
 
-Deletes an operator, with its IPsec certificate and pending CSR.
+This path deletes an operator.
 
 | Method | Path                       |
 | ------ | -------------------------- |
@@ -492,7 +490,7 @@ Deletes an operator, with its IPsec certificate and pending CSR.
 
 ## Reset an Operator's IPsec Tunnel
 
-Closes and reconnects the operator's IPsec tunnel.
+This path reconnects the operator's IPsec tunnel.
 
 | Method | Path                                     |
 | ------ | ---------------------------------------- |
@@ -510,7 +508,7 @@ Closes and reconnects the operator's IPsec tunnel.
 
 ## Get the IPsec Certificate
 
-Returns the certificate Ella MOCN authenticates with to the operator's SeGW.
+This path returns the operator's IPsec certificate.
 
 | Method | Path                                         |
 | ------ | -------------------------------------------- |
@@ -544,7 +542,7 @@ Returns the certificate Ella MOCN authenticates with to the operator's SeGW.
 
 ## Install the IPsec Certificate
 
-Installs the certificate Ella MOCN authenticates with to the operator's SeGW, and returns it as [Get the IPsec Certificate](#get-the-ipsec-certificate) does.
+This path installs the operator's IPsec certificate.
 
 | Method | Path                                         |
 | ------ | -------------------------------------------- |
@@ -566,7 +564,7 @@ Installs the certificate Ella MOCN authenticates with to the operator's SeGW, an
 
 ## Generate an IPsec CSR
 
-Generates an ECDSA P-256 key and a CSR, and replaces any pending CSR.
+This path generates a CSR for the operator's IPsec certificate.
 
 | Method | Path                                 |
 | ------ | ------------------------------------ |
@@ -598,7 +596,7 @@ Generates an ECDSA P-256 key and a CSR, and replaces any pending CSR.
 
 ## Get the IPsec CSR
 
-Returns the pending CSR, with the fields of [Generate an IPsec CSR](#generate-an-ipsec-csr).
+This path returns the pending CSR.
 
 | Method | Path                                 |
 | ------ | ------------------------------------ |
@@ -606,7 +604,7 @@ Returns the pending CSR, with the fields of [Generate an IPsec CSR](#generate-an
 
 ## Delete the IPsec CSR
 
-Deletes the pending CSR and its key.
+This path deletes the pending CSR.
 
 | Method | Path                                 |
 | ------ | ------------------------------------ |
