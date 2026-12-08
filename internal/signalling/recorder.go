@@ -227,6 +227,11 @@ func (r *Recorder) Run(ctx context.Context) {
 }
 
 func (r *Recorder) prune(ctx context.Context) {
+	if err := r.store.Reopen(ctx); err != nil {
+		r.log.WarnContext(ctx, "failed to open the signalling messages", slog.Any("error", err))
+		return
+	}
+
 	ret := r.retention.Load()
 	if ret.Days == 0 || ret.MaxSizeGB == 0 {
 		return

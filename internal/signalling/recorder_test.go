@@ -45,7 +45,7 @@ func run(t *testing.T, r *Recorder, record func(ctx context.Context)) []Group {
 	cancel()
 	<-done
 
-	groups, _, err := r.store.List(t.Context(), Filter{}, 1, 100)
+	groups, _, _, err := r.store.List(t.Context(), Filter{}, 1, 100)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -188,6 +188,10 @@ func Run(ctx context.Context, cfg Config) (err error) {
 			cfg.Logger.WarnContext(ctx, "failed to read the OIDC settings", slog.Any("error", err))
 		}
 
+		if err := recorder.service.Load(ctx); err != nil {
+			cfg.Logger.WarnContext(ctx, "failed to read the signalling message settings", slog.Any("error", err))
+		}
+
 		store.reconcile(ctx)
 	}
 

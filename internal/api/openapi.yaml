@@ -3445,7 +3445,7 @@ components:
 
     ListSignallingMessagesResponse:
       type: object
-      required: [items, page, per_page, total_count]
+      required: [items, page, per_page, total_count, total_count_capped]
       properties:
         items:
           type: array
@@ -3457,6 +3457,9 @@ components:
           type: integer
         total_count:
           type: integer
+          maximum: 10000
+        total_count_capped:
+          type: boolean
 
     SignallingMessageSettings:
       type: object

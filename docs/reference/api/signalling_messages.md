@@ -48,7 +48,8 @@ This path returns the signalling messages, newest first.
 | `items[].legs`           | array   | Messages Ella MOCN sent because of this one, with the same fields. |
 | `page`                   | int     | Page number. |
 | `per_page`               | int     | Messages per page. |
-| `total_count`            | int     | Number of matching messages. |
+| `total_count`            | int     | Number of matching messages, up to 10,000. |
+| `total_count_capped`     | boolean | Whether more than 10,000 messages match. |
 
 ### Sample Response
 
@@ -87,7 +88,8 @@ This path returns the signalling messages, newest first.
         ],
         "page": 1,
         "per_page": 25,
-        "total_count": 1
+        "total_count": 1,
+        "total_count_capped": false
     }
 }
 ```

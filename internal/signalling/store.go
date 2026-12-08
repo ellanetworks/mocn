@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"os"
 	"slices"
@@ -15,7 +16,10 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
-var ErrNotFound = errors.New("not found")
+var (
+	ErrNotFound    = errors.New("not found")
+	ErrUnavailable = errors.New("signalling messages are unavailable")
+)
 
 const (
 	Radio = "radio"
@@ -223,6 +227,17 @@ func (s *Store) closeLocked() error {
 	return err
 }
 
+func (s *Store) Reopen(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.writer != nil {
+		return nil
+	}
+
+	return s.open(ctx)
+}
+
 func (s *Store) Clear(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -241,6 +256,10 @@ func (s *Store) Clear(ctx context.Context) error {
 func (s *Store) MaxID(ctx context.Context) (int64, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+
+	if s.writer == nil {
+		return 0, ErrUnavailable
+	}
 
 	var id sql.NullInt64
 	if err := s.readers.QueryRowContext(ctx, "SELECT MAX(id) FROM signalling_messages").Scan(&id); err != nil {
@@ -266,6 +285,10 @@ var fullInsert = insertSQL(insertRows)
 func (s *Store) Insert(ctx context.Context, msgs []Message) error {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+
+	if s.writer == nil {
+		return ErrUnavailable
+	}
 
 	tx, err := s.writer.BeginTx(ctx, nil)
 	if err != nil {
@@ -302,58 +325,67 @@ func (s *Store) Insert(ctx context.Context, msgs []Message) error {
 	return nil
 }
 
-func (s *Store) List(ctx context.Context, f Filter, page, perPage int) ([]Group, int, error) {
+const MaxCount = 10000
+
+func (s *Store) List(ctx context.Context, f Filter, page, perPage int) ([]Group, int, bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	where, args := f.where()
-	args = append(args, perPage, (page-1)*perPage)
+	if s.writer == nil {
+		return nil, 0, false, ErrUnavailable
+	}
 
-	rows, err := s.readers.QueryContext(ctx, `SELECT `+columns+`, COUNT(*) OVER () FROM signalling_messages m
-		WHERE `+where+` ORDER BY m.id DESC LIMIT ? OFFSET ?`, args...)
+	where, args := f.where()
+
+	var total int
+	if err := s.readers.QueryRowContext(ctx, `SELECT COUNT(*) FROM (SELECT 1 FROM signalling_messages m WHERE `+
+		where+` LIMIT ?)`, append(args, MaxCount+1)...).Scan(&total); err != nil {
+		return nil, 0, false, fmt.Errorf("count signalling messages: %w", err)
+	}
+
+	capped := total > MaxCount
+	total = min(total, MaxCount)
+
+	query := `SELECT ` + columns + ` FROM signalling_messages m WHERE ` + where + ` ORDER BY m.id DESC LIMIT ? OFFSET ?` // #nosec G202
+
+	rows, err := s.readers.QueryContext(ctx, query, append(args, perPage, (page-1)*perPage)...)
 	if err != nil {
-		return nil, 0, fmt.Errorf("list signalling messages: %w", err)
+		return nil, 0, false, fmt.Errorf("list signalling messages: %w", err)
 	}
 
 	defer func() { _ = rows.Close() }()
 
-	var (
-		groups []Group
-		total  int
-	)
+	groups := []Group{}
 
 	for rows.Next() {
 		var g Group
-		if err := scan(rows, &g.Message, &total); err != nil {
-			return nil, 0, fmt.Errorf("list signalling messages: %w", err)
+		if err := scan(rows, &g.Message, nil); err != nil {
+			return nil, 0, false, fmt.Errorf("list signalling messages: %w", err)
 		}
 
 		groups = append(groups, g)
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, 0, fmt.Errorf("list signalling messages: %w", err)
+		return nil, 0, false, fmt.Errorf("list signalling messages: %w", err)
 	}
 
-	if len(groups) == 0 {
-		if err := s.readers.QueryRowContext(ctx, `SELECT COUNT(*) FROM signalling_messages m WHERE `+where,
-			args[:len(args)-2]...).Scan(&total); err != nil {
-			return nil, 0, fmt.Errorf("count signalling messages: %w", err)
+	if len(groups) > 0 {
+		if err := s.attachLegs(ctx, groups, false); err != nil {
+			return nil, 0, false, err
 		}
-
-		return []Group{}, total, nil
 	}
 
-	if err := s.attachLegs(ctx, groups, false); err != nil {
-		return nil, 0, err
-	}
-
-	return groups, total, nil
+	return groups, total, capped, nil
 }
 
 func (s *Store) Get(ctx context.Context, id int64) (Group, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+
+	if s.writer == nil {
+		return Group{}, ErrUnavailable
+	}
 
 	var g Group
 
@@ -390,7 +422,7 @@ func (s *Store) attachLegs(ctx context.Context, groups []Group, raw bool) error 
 		cols += ", raw"
 	}
 
-	rows, err := s.readers.QueryContext(ctx, `SELECT `+cols+` FROM signalling_messages WHERE parent_id IN (`+
+	rows, err := s.readers.QueryContext(ctx, `SELECT `+cols+` FROM signalling_messages WHERE parent_id IN (`+ // #nosec G202
 		strings.Repeat("?, ", len(ids)-1)+`?) ORDER BY id`, ids...)
 	if err != nil {
 		return fmt.Errorf("list signalling message legs: %w", err)
@@ -498,6 +530,10 @@ func (s *Store) Size(ctx context.Context) (int64, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
+	if s.writer == nil {
+		return 0, ErrUnavailable
+	}
+
 	return s.sizeLocked(ctx)
 }
 
@@ -518,18 +554,39 @@ func (s *Store) Prune(ctx context.Context, before time.Time, maxBytes int64) err
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
+	if s.writer == nil {
+		return ErrUnavailable
+	}
+
 	var first sql.NullInt64
 	if err := s.writer.QueryRowContext(ctx, `SELECT MIN(id) FROM signalling_messages WHERE timestamp >= ?`,
 		before.UnixMilli()).Scan(&first); err != nil {
 		return fmt.Errorf("prune signalling messages: %w", err)
 	}
 
+	limit := int64(math.MaxInt64)
 	if first.Valid {
-		if err := s.deleteBefore(ctx, first.Int64); err != nil {
+		limit = first.Int64
+	}
+
+	for {
+		var cut sql.NullInt64
+		if err := s.writer.QueryRowContext(ctx, `SELECT id FROM signalling_messages ORDER BY id LIMIT 1 OFFSET ?`,
+			pruneBatch).Scan(&cut); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("prune signalling messages: %w", err)
+		}
+
+		if !cut.Valid || cut.Int64 >= limit {
+			if err := s.deleteBefore(ctx, limit); err != nil {
+				return err
+			}
+
+			break
+		}
+
+		if err := s.deleteBefore(ctx, cut.Int64); err != nil {
 			return err
 		}
-	} else if _, err := s.writer.ExecContext(ctx, "DELETE FROM signalling_messages"); err != nil {
-		return fmt.Errorf("prune signalling messages: %w", err)
 	}
 
 	for {

@@ -2,6 +2,7 @@ package signalling
 
 import (
 	"context"
+	"errors"
 
 	"github.com/ellanetworks/mocn/internal/db"
 )
@@ -50,10 +51,15 @@ func (s *Service) UpdateSettings(ctx context.Context, v db.SignallingMessageSett
 }
 
 func (s *Service) StoredBytes(ctx context.Context) (int64, error) {
-	return s.recorder.store.Size(ctx)
+	n, err := s.recorder.store.Size(ctx)
+	if errors.Is(err, ErrUnavailable) {
+		return 0, nil
+	}
+
+	return n, err
 }
 
-func (s *Service) List(ctx context.Context, f Filter, page, perPage int) ([]Group, int, error) {
+func (s *Service) List(ctx context.Context, f Filter, page, perPage int) ([]Group, int, bool, error) {
 	return s.recorder.store.List(ctx, f, page, perPage)
 }
 

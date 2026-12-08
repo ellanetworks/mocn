@@ -51,7 +51,7 @@ func startRecorder(t *testing.T) (*signalling.Recorder, *signalling.Store, func(
 func recorded(t *testing.T, store *signalling.Store, f signalling.Filter) []signalling.Group {
 	t.Helper()
 
-	groups, _, err := store.List(t.Context(), f, 1, 100)
+	groups, _, _, err := store.List(t.Context(), f, 1, 100)
 	if err != nil {
 		t.Fatal(err)
 	}

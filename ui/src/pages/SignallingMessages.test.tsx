@@ -80,9 +80,10 @@ const MESSAGES: SignallingMessage[] = [
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
-const serve = () => {
+const serve = ({ capped = false } = {}) => {
   const fetch = vi.fn(
     stubApi({
       "/api/v1/signalling-messages": (_, init) =>
@@ -93,7 +94,8 @@ const serve = () => {
                 items: MESSAGES,
                 page: 1,
                 per_page: 25,
-                total_count: MESSAGES.length,
+                total_count: capped ? 10000 : MESSAGES.length,
+                total_count_capped: capped,
               },
             }),
       "/api/v1/radios": () =>
@@ -207,6 +209,39 @@ describe("SignallingMessages", () => {
       expect(last?.searchParams.has("side")).toBe(false);
       expect(last?.searchParams.has("direction")).toBe(false);
     });
+  });
+
+  it("says when more messages match than it counted", async () => {
+    serve({ capped: true });
+    renderAt("/signalling-messages");
+
+    await screen.findByRole("grid", { name: "Signalling messages" });
+    expect(screen.getByText("1–25 of 10,000+")).toBeInTheDocument();
+  });
+
+  it("moves a relative time range forward on each refresh", async () => {
+    const fetch = serve();
+    renderAt("/signalling-messages");
+    const starts = () =>
+      fetch.mock.calls
+        .map(([u]) => new URL(String(u), "http://mocn.test"))
+        .filter((u) => u.pathname === "/api/v1/signalling-messages")
+        .map((u) => u.searchParams.get("start"))
+        .filter((v) => v !== null);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Time range: Any time" }),
+    );
+    fireEvent.click(await screen.findByText("Last 5 minutes"));
+    await waitFor(() => expect(starts()).toHaveLength(1));
+
+    const later = Date.now() + 60_000;
+    vi.spyOn(Date, "now").mockReturnValue(later);
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    fireEvent.click(screen.getByRole("button", { name: "Live" }));
+
+    await waitFor(() => expect(starts().length).toBeGreaterThan(1));
+    expect(starts().at(-1)).toBe(new Date(later - 5 * 60_000).toISOString());
   });
 
   it("opens a message with one tab per leg", async () => {

@@ -29,7 +29,7 @@ type signallingMessages interface {
 	Settings(ctx context.Context) (db.SignallingMessageSettings, error)
 	UpdateSettings(ctx context.Context, s db.SignallingMessageSettings) error
 	StoredBytes(ctx context.Context) (int64, error)
-	List(ctx context.Context, f signalling.Filter, page, perPage int) ([]signalling.Group, int, error)
+	List(ctx context.Context, f signalling.Filter, page, perPage int) ([]signalling.Group, int, bool, error)
 	Get(ctx context.Context, id int64) (signalling.Group, error)
 	Clear(ctx context.Context) error
 }
@@ -72,6 +72,7 @@ type ListSignallingMessagesResponse struct {
 	Page       int                 `json:"page"`
 	PerPage    int                 `json:"per_page"`
 	TotalCount int                 `json:"total_count"`
+	Capped     bool                `json:"total_count_capped"`
 }
 
 type SignallingMessageSettings struct {
@@ -112,7 +113,7 @@ func listSignallingMessages(cfg Config) http.Handler {
 			return
 		}
 
-		groups, total, err := cfg.SignallingMessages.List(r.Context(), filter, page, perPage)
+		groups, total, capped, err := cfg.SignallingMessages.List(r.Context(), filter, page, perPage)
 		if err != nil {
 			writeError(r.Context(), w, http.StatusInternalServerError, "Failed to list the signalling messages", err,
 				cfg.Logger)
@@ -134,7 +135,7 @@ func listSignallingMessages(cfg Config) http.Handler {
 		}
 
 		writeResponse(r.Context(), w, ListSignallingMessagesResponse{
-			Items: items, Page: page, PerPage: perPage, TotalCount: total,
+			Items: items, Page: page, PerPage: perPage, TotalCount: total, Capped: capped,
 		}, http.StatusOK, cfg.Logger)
 	})
 }

@@ -253,11 +253,11 @@ export default function SignallingMessages() {
       messageType: effectiveType || undefined,
       radio: radio || undefined,
       operator: operator || undefined,
-      ...timeRangeParams(timeRangeFilter(timeRange)),
     }),
-    [protocol, flow, effectiveType, radio, operator, timeRange],
+    [protocol, flow, effectiveType, radio, operator],
   );
-  const filterKey = JSON.stringify(filter);
+  const time = useMemo(() => timeRangeFilter(timeRange), [timeRange]);
+  const filterKey = JSON.stringify([filter, time]);
   const [pagination, setPagination] = useState<GridPaginationModel>({
     page: 0,
     pageSize: 25,
@@ -267,15 +267,17 @@ export default function SignallingMessages() {
     setPaginatedKey(filterKey);
     setPagination((p) => (p.page === 0 ? p : { ...p, page: 0 }));
   }
-  const filtered = Object.values(filter).some((v) => v !== undefined);
+  const filtered =
+    Object.values(filter).some((v) => v !== undefined) ||
+    Object.keys(time).length > 0;
 
   const messages = useQuery({
-    queryKey: ["signalling-messages", "list", filter, pagination],
+    queryKey: ["signalling-messages", "list", filter, time, pagination],
     queryFn: () =>
       listSignallingMessages({
         page: pagination.page + 1,
         perPage: pagination.pageSize,
-        filter,
+        filter: { ...filter, ...timeRangeParams(time) },
       }),
     placeholderData: keepPreviousData,
     refetchInterval: live && visible ? SIGNALLING_MESSAGES_REFRESH_MS : false,
@@ -556,7 +558,20 @@ export default function SignallingMessages() {
             columns={COLUMNS}
             columnVisibilityModel={phone ? HIDDEN_ON_PHONE : {}}
             paginationMode="server"
-            rowCount={messages.data.total_count}
+            rowCount={
+              messages.data.total_count_capped ? -1 : messages.data.total_count
+            }
+            paginationMeta={{
+              hasNextPage: messages.data.items.length === pagination.pageSize,
+            }}
+            localeText={{
+              paginationDisplayedRows: ({ from, to, count }) =>
+                `${from.toLocaleString()}–${to.toLocaleString()} of ${
+                  count === -1
+                    ? `${messages.data.total_count.toLocaleString()}+`
+                    : count.toLocaleString()
+                }`,
+            }}
             paginationModel={pagination}
             onPaginationModelChange={setPagination}
             pageSizeOptions={[25, 50, 100]}

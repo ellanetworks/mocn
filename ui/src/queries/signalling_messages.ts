@@ -73,7 +73,7 @@ export const listSignallingMessages = ({
   perPage?: number;
   filter?: SignallingMessageFilter;
 }) =>
-  apiFetch<Page<SignallingMessage>>(
+  apiFetch<Page<SignallingMessage> & { total_count_capped: boolean }>(
     withQuery("/api/v1/signalling-messages", {
       page,
       per_page: perPage,

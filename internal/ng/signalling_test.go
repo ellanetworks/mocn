@@ -63,7 +63,7 @@ func TestSignallingMessagesFollowTheRelay(t *testing.T) {
 	cancel()
 	<-done
 
-	groups, _, err := store.List(t.Context(), signalling.Filter{MessageType: "Paging"}, 1, 10)
+	groups, _, _, err := store.List(t.Context(), signalling.Filter{MessageType: "Paging"}, 1, 10)
 	if err != nil {
 		t.Fatal(err)
 	}

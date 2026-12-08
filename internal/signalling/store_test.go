@@ -73,7 +73,7 @@ func TestListGroupsLegsUnderTheirMessage(t *testing.T) {
 	s := openStore(t)
 	seed(t, s)
 
-	groups, total, err := s.List(t.Context(), Filter{}, 1, 10)
+	groups, total, _, err := s.List(t.Context(), Filter{}, 1, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestListFilters(t *testing.T) {
 		{"time", Filter{Start: t0.Add(time.Second), End: t0.Add(2 * time.Second)}, [][]int64{{3, 4, 5}}},
 		{"protocol", Filter{Protocol: NGAP}, [][]int64{}},
 	} {
-		groups, total, err := s.List(t.Context(), tc.filter, 1, 10)
+		groups, total, _, err := s.List(t.Context(), tc.filter, 1, 10)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -143,7 +143,7 @@ func TestListFiltersByFlow(t *testing.T) {
 		{Uplink, [][]int64{{7}, {6}, {1, 2}}},
 		{Downlink, [][]int64{{8}, {3, 4, 5}}},
 	} {
-		groups, total, err := s.List(t.Context(), Filter{Flow: tc.flow}, 1, 10)
+		groups, total, _, err := s.List(t.Context(), Filter{Flow: tc.flow}, 1, 10)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -160,7 +160,7 @@ func TestListPagesCountEveryMessage(t *testing.T) {
 	s := openStore(t)
 	seed(t, s)
 
-	groups, total, err := s.List(t.Context(), Filter{}, 2, 2)
+	groups, total, _, err := s.List(t.Context(), Filter{}, 2, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestListPagesCountEveryMessage(t *testing.T) {
 		t.Fatalf("page 2 = %v (total %d), want %v (total 3)", ids(groups), total, want)
 	}
 
-	groups, total, err = s.List(t.Context(), Filter{}, 3, 2)
+	groups, total, _, err = s.List(t.Context(), Filter{}, 3, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func TestPruneByAgeDeletesWholeMessages(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	groups, _, err := s.List(t.Context(), Filter{}, 1, 10)
+	groups, _, _, err := s.List(t.Context(), Filter{}, 1, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +259,7 @@ func TestPruneBySizeDeletesTheOldestFirst(t *testing.T) {
 		t.Fatalf("size = %d after pruning, want at most %d", size, limit)
 	}
 
-	groups, total, err := s.List(t.Context(), Filter{}, 1, 1)
+	groups, total, _, err := s.List(t.Context(), Filter{}, 1, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,13 +279,13 @@ func TestClearEmptiesTheFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, total, err := s.List(t.Context(), Filter{}, 1, 10); err != nil || total != 0 {
+	if _, total, _, err := s.List(t.Context(), Filter{}, 1, 10); err != nil || total != 0 {
 		t.Fatalf("after clearing: total %d, err %v", total, err)
 	}
 
 	seed(t, s)
 
-	if _, total, err := s.List(t.Context(), Filter{}, 1, 10); err != nil || total != 3 {
+	if _, total, _, err := s.List(t.Context(), Filter{}, 1, 10); err != nil || total != 3 {
 		t.Fatalf("after recording again: total %d, err %v", total, err)
 	}
 }
@@ -338,4 +338,134 @@ func BenchmarkInsert(b *testing.B) {
 	}
 
 	b.ReportMetric(float64(b.N*batchSize)/b.Elapsed().Seconds(), "rows/s")
+}
+
+func TestPruneByAgeDeletesManyMessagesInBatches(t *testing.T) {
+	t.Parallel()
+
+	s := openStore(t)
+
+	const old = 2*pruneBatch + pruneBatch/2
+
+	batch := make([]Message, 0, old+2)
+	for i := range int64(old) {
+		batch = append(batch, msg(i+1, 0, t0, Radio, Received, "UplinkNASTransport", "enb-1", 0))
+	}
+
+	batch = append(batch,
+		msg(old+1, 0, t0.Add(time.Hour), Radio, Received, "UplinkNASTransport", "enb-1", 0),
+		msg(old+2, old+1, t0.Add(time.Hour), Core, Sent, "UplinkNASTransport", "", 7))
+
+	if err := s.Insert(t.Context(), batch); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.Prune(t.Context(), t0.Add(time.Minute), 1<<40); err != nil {
+		t.Fatal(err)
+	}
+
+	groups, total, _, err := s.List(t.Context(), Filter{}, 1, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := [][]int64{{old + 1, old + 2}}; !equalIDs(ids(groups), want) || total != 1 {
+		t.Fatalf("after pruning = %v (total %d), want %v", ids(groups), total, want)
+	}
+}
+
+func TestAFailedClearLeavesTheStoreUnavailableUntilReopened(t *testing.T) {
+	t.Parallel()
+
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+
+	dir := t.TempDir()
+
+	s, err := Open(t.Context(), filepath.Join(dir, "signalling_messages.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = s.Close() })
+	seed(t, s)
+
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+
+	if err := s.Clear(t.Context()); err == nil {
+		t.Fatal("clear succeeded in a read-only directory")
+	}
+
+	m := msg(9, 0, t0, Radio, Received, "Paging", "enb-1", 0)
+
+	if err := s.Insert(t.Context(), []Message{m}); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("insert = %v, want %v", err, ErrUnavailable)
+	}
+
+	if _, _, _, err := s.List(t.Context(), Filter{}, 1, 10); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("list = %v, want %v", err, ErrUnavailable)
+	}
+
+	if _, err := s.Get(t.Context(), 1); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("get = %v, want %v", err, ErrUnavailable)
+	}
+
+	if _, err := s.Size(t.Context()); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("size = %v, want %v", err, ErrUnavailable)
+	}
+
+	if err := s.Prune(t.Context(), t0, 1<<40); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("prune = %v, want %v", err, ErrUnavailable)
+	}
+
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.Reopen(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.Insert(t.Context(), []Message{m}); err != nil {
+		t.Fatalf("insert after reopening = %v", err)
+	}
+}
+
+func TestListCapsTheCount(t *testing.T) {
+	t.Parallel()
+
+	s := openStore(t)
+
+	batch := make([]Message, 0, MaxCount+1)
+	for i := range int64(MaxCount) {
+		batch = append(batch, msg(i+1, 0, t0, Radio, Received, "UplinkNASTransport", "enb-1", 0))
+	}
+
+	if err := s.Insert(t.Context(), batch); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, total, capped, err := s.List(t.Context(), Filter{}, 1, 10); err != nil || total != MaxCount || capped {
+		t.Fatalf("count = %d (capped %v), %v, want %d", total, capped, err, MaxCount)
+	}
+
+	if err := s.Insert(t.Context(), []Message{
+		msg(MaxCount+1, 0, t0, Radio, Received, "UplinkNASTransport", "enb-1", 0),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	groups, total, capped, err := s.List(t.Context(), Filter{}, 1, 10)
+	if err != nil || total != MaxCount || !capped {
+		t.Fatalf("count = %d (capped %v), %v, want %d capped", total, capped, err, MaxCount)
+	}
+
+	if len(groups) != 10 || groups[0].ID != MaxCount+1 {
+		t.Fatalf("first page starts at %d with %d messages", groups[0].ID, len(groups))
+	}
 }
