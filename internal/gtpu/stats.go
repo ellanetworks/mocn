@@ -440,9 +440,9 @@ func (s *stats) dropPath(idx uint32, fast Counters, read bool) {
 		return
 	}
 
-	live := s.drained[idx]
+	live := s.slow[idx]
 	if read {
-		live = s.slow[idx].add(fast)
+		live = live.add(fast)
 		s.pendLocked(idx, live)
 	}
 
