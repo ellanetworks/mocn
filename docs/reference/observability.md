@@ -48,6 +48,8 @@ Ella MOCN exposes Prometheus metrics at [`GET /api/v1/metrics`](api/metrics.md).
 | `ellamocn_overload_messages_total` | Counter | `interface`, `procedure` (`overload_start`, `overload_stop`), `result` (`relayed`, `no_radio`, `ignored`, `invalid`) | Overload start and stop messages from MMEs and AMFs, by result. |
 | `ellamocn_handover_messages_total` | Counter | `interface`, `procedure` (`handover_request`, `path_switch_request`), `result` (`relayed`, `no_radio`, `no_mme`, `no_amf`, `invalid`, `error`) | Handover and path switch requests, by result. |
 | `ellamocn_pws_messages_total` | Counter | `interface`, `procedure` (`write_replace_warning`, `kill`, `pws_cancel`, `pws_restart_indication`, `pws_failure_indication`), `result` (`relayed`, `no_radio`, `timeout`, …) | Public warning requests from MMEs and AMFs and indications from radios, by result. |
+| `ellamocn_signalling_messages_recorded_total` | Counter | `protocol` (`S1AP`, `NGAP`), `side` (`radio`, `core`), `direction` (`received`, `sent`) | [Signalling messages](api/signalling_messages.md) recorded. |
+| `ellamocn_signalling_messages_dropped_total` | Counter | | Signalling messages not recorded because recording fell behind. |
 | `ellamocn_ue_connections` | Gauge | `interface`, `operator` | UE connections relayed, by operator. |
 | `ellamocn_api_request_duration_seconds` | Histogram | `method`, `route`, `code` | Duration of API requests. |
 | `ellamocn_oidc_logins_total` | Counter | `outcome` (`success`, or a [login error](api/auth.md#errors)) | Logins through the identity provider, by outcome. |

@@ -126,17 +126,32 @@ func inspect(pdu s1ap.PDU, msg []byte) msgInfo {
 	return m
 }
 
+// TS 36.413 clause 9.3.2
+// TS 36.413 clause 9.3.5
+func MessageType(msg []byte) string {
+	if len(msg) < 2 || msg[0]&0x80 != 0 {
+		return unknownMessage
+	}
+
+	return msgInfo{proc: s1ap.ProcedureCode(msg[1]), trigger: s1ap.TriggeringMessage(msg[0] >> 5 & 0x3)}.messageType()
+}
+
 func (m msgInfo) messageType() string {
 	p, ok := procedures[m.proc]
 	if !ok {
 		return unknownMessage
 	}
 
-	name := map[s1ap.TriggeringMessage]string{
-		s1ap.TriggeringInitiatingMessage:   p.initiating,
-		s1ap.TriggeringSuccessfulOutcome:   p.successful,
-		s1ap.TriggeringUnsuccessfulOutcome: p.unsuccessful,
-	}[m.trigger]
+	var name string
+
+	switch m.trigger {
+	case s1ap.TriggeringInitiatingMessage:
+		name = p.initiating
+	case s1ap.TriggeringSuccessfulOutcome:
+		name = p.successful
+	case s1ap.TriggeringUnsuccessfulOutcome:
+		name = p.unsuccessful
+	}
 
 	if name == "" {
 		return unknownMessage
@@ -209,6 +224,8 @@ func traceUE(u *ueContext, p *s1ap.RawPDU) {
 
 func (g *Gateway) receiveFromRAN(ctx context.Context, n *ranAssoc, pdu s1ap.PDU, msg []byte) (context.Context, trace.Span) {
 	tx := g.core.Transport()
+	ctx = tx.Record(ctx, n.Leg(), msg)
+
 	if !tx.Tracing() {
 		return ctx, trace.SpanFromContext(ctx)
 	}
@@ -226,6 +243,8 @@ func (g *Gateway) receiveFromRAN(ctx context.Context, n *ranAssoc, pdu s1ap.PDU,
 
 func (g *Gateway) receiveFromMME(ctx context.Context, a *mmeAssoc, pdu s1ap.PDU, msg []byte) (context.Context, trace.Span) {
 	tx := g.core.Transport()
+	ctx = tx.Record(ctx, a.Leg(), msg)
+
 	if !tx.Tracing() {
 		return ctx, trace.SpanFromContext(ctx)
 	}

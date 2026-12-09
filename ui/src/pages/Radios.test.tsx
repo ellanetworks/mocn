@@ -600,4 +600,13 @@ describe("Radios", () => {
     await waitFor(() => expect(rows()).toHaveLength(5));
     expect(rows()[0][0]).toBe("10.0.1.25");
   });
+
+  it("links to the signalling messages", async () => {
+    serve(() => NODES);
+
+    renderPage();
+    expect(
+      await screen.findByRole("link", { name: "Signalling Messages" }),
+    ).toHaveAttribute("href", "/signalling-messages");
+  });
 });

@@ -11,7 +11,7 @@ Ella MOCN runs on any Linux distribution, on amd64 and arm64.
 | **Operating System** | Linux, kernel 6.6 or later with SCTP | Linux, kernel 6.6 or later with SCTP |
 | **CPU** | 2 cores, amd64 or arm64 | 4 cores, amd64 or arm64 |
 | **Memory** | 1 GB RAM | 2 GB RAM |
-| **Disk** | 10 GB | 10 GB |
+| **Disk** | 50 GB | 500 GB |
 | **Capabilities** | `CAP_NET_ADMIN` and `CAP_NET_BIND_SERVICE`, plus `CAP_BPF`, `CAP_PERFMON` and `CAP_NET_RAW` with user-plane aggregation | `CAP_NET_ADMIN` and `CAP_NET_BIND_SERVICE`, plus `CAP_BPF`, `CAP_PERFMON` and `CAP_NET_RAW` with user-plane aggregation |
 
 ## Kubernetes

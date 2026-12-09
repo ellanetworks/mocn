@@ -31,3 +31,17 @@ export const formatDateTime = (
     hour12: false,
   });
 };
+
+export const formatPreciseTimestamp = (iso: string): string => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+
+  return `${formatTimestamp(iso)}.${String(d.getMilliseconds()).padStart(3, "0")}`;
+};
+
+export const startOfLocalDay = (daysBack = 0, now: Date = new Date()): Date => {
+  const at = new Date(now);
+  at.setDate(at.getDate() - Math.round(daysBack));
+  at.setHours(0, 0, 0, 0);
+  return at;
+};

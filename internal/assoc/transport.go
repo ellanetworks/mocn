@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"net"
+	"strings"
+	"sync/atomic"
 
 	"github.com/ellanetworks/core/sctp"
 	"github.com/ellanetworks/mocn/internal/metrics"
+	"github.com/ellanetworks/mocn/internal/signalling"
 	"github.com/ellanetworks/mocn/internal/tracing"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -35,14 +38,35 @@ type SpanInfo struct {
 }
 
 type Transport struct {
-	ppid     uint32
-	protocol string
-	tracer   trace.Tracer
-	inspect  func(msg []byte) SpanInfo
+	ppid      uint32
+	protocol  string
+	recorded  string
+	tracer    trace.Tracer
+	inspect   func(msg []byte) SpanInfo
+	recorder  *signalling.Recorder
+	operators atomic.Pointer[map[string]int64]
 }
 
-func newTransport(ppid uint32, protocol string, tracer trace.Tracer, inspect func(msg []byte) SpanInfo) *Transport {
-	return &Transport{ppid: ppid, protocol: protocol, tracer: tracer, inspect: inspect}
+func newTransport(ppid uint32, protocol string, tracer trace.Tracer, inspect func(msg []byte) SpanInfo,
+	recorder *signalling.Recorder,
+) *Transport {
+	return &Transport{
+		ppid: ppid, protocol: protocol, recorded: strings.ToUpper(protocol), tracer: tracer, inspect: inspect,
+		recorder: recorder,
+	}
+}
+
+func (t *Transport) setOperators(ops []Operator) {
+	ids := make(map[string]int64, len(ops))
+	for _, o := range ops {
+		ids[o.Name] = o.ID
+	}
+
+	t.operators.Store(&ids)
+}
+
+func (t *Transport) Record(ctx context.Context, leg signalling.Leg, msg []byte) context.Context {
+	return t.recorder.Received(ctx, t.recorded, leg, msg)
 }
 
 func (t *Transport) Tracing() bool {
@@ -108,23 +132,23 @@ func spanKind(info SpanInfo, receive bool) trace.SpanKind {
 	}
 }
 
-func (t *Transport) Send(ctx context.Context, side string, conn *sctp.SCTPConn, operator string, msg []byte,
-	stream uint16,
-) error {
-	return t.send(ctx, side, conn, operator, msg, stream, false)
+func (t *Transport) Send(ctx context.Context, leg signalling.Leg, operator string, msg []byte, stream uint16) error {
+	return t.send(ctx, leg, operator, msg, stream, false)
 }
 
-func (t *Transport) send(ctx context.Context, side string, conn *sctp.SCTPConn, operator string, msg []byte,
-	stream uint16, wait bool,
+func (t *Transport) send(ctx context.Context, leg signalling.Leg, operator string, msg []byte, stream uint16,
+	wait bool,
 ) error {
+	t.recorder.Sent(ctx, t.recorded, leg, msg)
+
 	if t.tracer == nil {
-		return t.write(ctx, conn, msg, stream, wait)
+		return t.write(ctx, leg.Conn, msg, stream, wait)
 	}
 
-	_, span := t.start(ctx, false, side, conn, t.inspect(msg), len(msg), operator)
+	_, span := t.start(ctx, false, leg.Side, leg.Conn, t.inspect(msg), len(msg), operator)
 	defer span.End()
 
-	err := t.write(ctx, conn, msg, stream, wait)
+	err := t.write(ctx, leg.Conn, msg, stream, wait)
 	if err != nil {
 		errType := errTypeSendFail
 		if errors.Is(err, net.ErrClosed) {
@@ -154,6 +178,14 @@ func (t *Transport) write(ctx context.Context, conn *sctp.SCTPConn, msg []byte, 
 	return err
 }
 
-func (t *Transport) sendRadio(ctx context.Context, conn *sctp.SCTPConn, operator string, msg []byte, stream uint16) error {
-	return t.Send(ctx, metrics.SideRadio, conn, operator, msg, stream)
+func (t *Transport) sendRadio(ctx context.Context, radio signalling.RadioRef, conn *sctp.SCTPConn, operator string,
+	msg []byte, stream uint16,
+) error {
+	leg := signalling.Leg{Side: metrics.SideRadio, Conn: conn, Radio: radio}
+
+	if ids := t.operators.Load(); ids != nil && operator != "" && t.recorder.Enabled() {
+		leg.OperatorID = (*ids)[operator]
+	}
+
+	return t.Send(ctx, leg, operator, msg, stream)
 }

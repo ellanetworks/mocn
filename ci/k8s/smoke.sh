@@ -330,8 +330,9 @@ case "${state}" in
 connecting | down) ;;
 *) fail "the IPsec tunnel is '${state}', want connecting or down: Ella MOCN does not drive charon" ;;
 esac
-api /metrics | grep -qx 'ellamocn_ipsec_charon_connected 1' || fail "Ella MOCN is not connected to charon"
-api /metrics | grep -qx 'ellamocn_ipsec_tunnel_state{operator="IPsec smoke",state="'"${state}"'"} 1' \
+metrics="$(api /metrics)"
+grep -qx 'ellamocn_ipsec_charon_connected 1' <<<"${metrics}" || fail "Ella MOCN is not connected to charon"
+grep -qx 'ellamocn_ipsec_tunnel_state{operator="IPsec smoke",state="'"${state}"'"} 1' <<<"${metrics}" \
   || fail "ellamocn_ipsec_tunnel_state does not show ${state}"
 echo "Ella MOCN drives charon; the tunnel is ${state}"
 endstep

@@ -22,29 +22,30 @@ import (
 )
 
 type Config struct {
-	Frontend       fs.FS
-	Ready          func(ctx context.Context) []Check
-	Metrics        prometheus.Gatherer
-	Requests       *RequestMetrics
-	Auth           authStore
-	OIDC           oidcProvider
-	OIDCCookieKey  func() []byte
-	Operators      operatorStore
-	RadioAllowlist radioAllowlistStore
-	Certificates   certificateStore
-	UserPlane      bool
-	Plane          PlaneView
-	IPsec          IPsecView
-	S1             S1View
-	NG             NGView
-	JWTSecret      func() []byte
-	Encryption     Encryption
-	EncryptionKey  string
-	SecureCookie   bool
-	BcryptCost     int
-	TracerProvider trace.TracerProvider
-	Now            func() time.Time
-	Logger         *slog.Logger
+	Frontend           fs.FS
+	Ready              func(ctx context.Context) []Check
+	Metrics            prometheus.Gatherer
+	Requests           *RequestMetrics
+	Auth               authStore
+	OIDC               oidcProvider
+	OIDCCookieKey      func() []byte
+	Operators          operatorStore
+	RadioAllowlist     radioAllowlistStore
+	Certificates       certificateStore
+	UserPlane          bool
+	Plane              PlaneView
+	IPsec              IPsecView
+	S1                 S1View
+	NG                 NGView
+	SignallingMessages signallingMessages
+	JWTSecret          func() []byte
+	Encryption         Encryption
+	EncryptionKey      string
+	SecureCookie       bool
+	BcryptCost         int
+	TracerProvider     trace.TracerProvider
+	Now                func() time.Time
+	Logger             *slog.Logger
 }
 
 type PlaneView interface {
@@ -181,6 +182,12 @@ func routes(cfg Config, a *auth) []route {
 		{"GET /api/v1/radios", permReadOperators, listRadios(cfg)},
 		{"GET /api/v1/radios/{ref}", permReadOperators, getRadio(cfg)},
 		{"GET /api/v1/ue-connections", permReadOperators, listUEConnections(cfg)},
+
+		{"GET /api/v1/signalling-messages", permListSignallingMessages, listSignallingMessages(cfg)},
+		{"DELETE /api/v1/signalling-messages", permClearSignallingMessages, clearSignallingMessages(a)},
+		{"GET /api/v1/signalling-messages/settings", permListSignallingMessages, getSignallingMessageSettings(cfg)},
+		{"PUT /api/v1/signalling-messages/settings", permUpdateSignallingSettings, updateSignallingMessageSettings(a)},
+		{"GET /api/v1/signalling-messages/{id}", permReadSignallingMessages, getSignallingMessage(cfg)},
 
 		{"GET /api/v1/radio-allowlist", permReadOperators, listAllowedRadios(cfg)},
 		{"POST /api/v1/radio-allowlist", permUpdateRadioAllowlist, createAllowedRadio(a)},

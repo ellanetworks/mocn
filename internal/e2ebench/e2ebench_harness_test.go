@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"path/filepath"
 	goruntime "runtime"
 	"slices"
 	"sync"
@@ -29,6 +30,7 @@ import (
 	"github.com/ellanetworks/mocn/internal/plmnid"
 	"github.com/ellanetworks/mocn/internal/s1"
 	"github.com/ellanetworks/mocn/internal/sctptest"
+	"github.com/ellanetworks/mocn/internal/signalling"
 )
 
 var (
@@ -36,6 +38,7 @@ var (
 	e2eBenchLogFile      = flag.String("e2ebench.logfile", "", "file the Ella MOCN logs of E2E benchmarks are written to; empty discards them")
 	e2eBenchUEsPerRadio  = flag.Int("e2ebench.ues-per-radio", 1, "UEs that share one eNB or gNB in the par variants of UE benchmarks")
 	e2eBenchPagingRadios = flag.Int("e2ebench.paging.radios", 8, "eNBs or gNBs every Paging fans out to in the paging benchmarks")
+	e2eBenchSignalling   = flag.Bool("e2ebench.signalling", false, "record the S1AP and NGAP messages of E2E benchmarks")
 )
 
 const e2eBenchTimeout = 5 * time.Second
@@ -87,6 +90,7 @@ type benchMOCN struct {
 	s1          *s1.Gateway
 	ng          *ng.Gateway
 	gw          *sctptest.Gateway
+	recorder    *signalling.Recorder
 	uesPerRadio int
 	timeout     time.Duration
 
@@ -166,6 +170,11 @@ func newBenchMOCN(tb testing.TB, r rat, aggregated bool) *benchMOCN {
 		Listener: ln, Operators: src.List, Metrics: metrics.New(), Logger: logger, CorePort: port, Plane: m.plane,
 	}
 
+	if *e2eBenchSignalling {
+		m.recorder = startBenchRecorder(tb)
+		cfg.Recorder = m.recorder
+	}
+
 	switch r {
 	case rat4G:
 		m.s1 = s1.New(cfg)
@@ -176,6 +185,59 @@ func newBenchMOCN(tb testing.TB, r rat, aggregated bool) *benchMOCN {
 	}
 
 	return m
+}
+
+func startBenchRecorder(tb testing.TB) *signalling.Recorder {
+	tb.Helper()
+
+	store, err := signalling.Open(tb.Context(), filepath.Join(tb.TempDir(), "signalling_messages.db"))
+	if err != nil {
+		tb.Fatal(err)
+	}
+
+	rec, err := signalling.NewRecorder(tb.Context(), signalling.Config{
+		Store:        store,
+		MessageTypes: map[string]func([]byte) string{signalling.S1AP: s1.MessageType, signalling.NGAP: ng.MessageType},
+	})
+	if err != nil {
+		tb.Fatal(err)
+	}
+
+	rec.Configure(true, signalling.Retention{Days: 7, MaxSizeGB: 10})
+
+	ctx, cancel := context.WithCancel(context.WithoutCancel(tb.Context()))
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		rec.Run(ctx)
+	}()
+
+	tb.Cleanup(func() {
+		cancel()
+		<-done
+
+		_ = store.Close()
+	})
+
+	return rec
+}
+
+func (m *benchMOCN) reportDropped(b *testing.B, before float64) {
+	if m.recorder == nil {
+		return
+	}
+
+	b.ReportMetric(m.recorder.Dropped()-before, "dropped")
+}
+
+func (m *benchMOCN) dropped() float64 {
+	if m.recorder == nil {
+		return 0
+	}
+
+	return m.recorder.Dropped()
 }
 
 func mustPLMN[T ~[3]byte](p db.PLMN) T {
@@ -728,6 +790,7 @@ func runE2E(b *testing.B, sc benchScenario) {
 	b.Run("seq", func(b *testing.B) {
 		w := m.worker(b, sc, 0)
 		s := samples{}
+		dropped := m.dropped()
 
 		b.ReportAllocs()
 
@@ -738,6 +801,7 @@ func runE2E(b *testing.B, sc benchScenario) {
 		}
 
 		s.report(b)
+		m.reportDropped(b, dropped)
 		m.mustVerifyIdle(b)
 	})
 
@@ -753,6 +817,8 @@ func runE2E(b *testing.B, sc benchScenario) {
 				all  = samples{}
 				next atomic.Int64
 			)
+
+			dropped := m.dropped()
 
 			b.ReportAllocs()
 			b.SetParallelism(p)
@@ -777,6 +843,7 @@ func runE2E(b *testing.B, sc benchScenario) {
 			b.StopTimer()
 
 			all.report(b)
+			m.reportDropped(b, dropped)
 			m.mustVerifyIdle(b)
 		})
 	}

@@ -26,8 +26,8 @@ These paths take no token: `GET /api/v1/livez`, `GET /api/v1/readyz`, `GET /api/
 | Role            | `role_id` | Allows |
 | --------------- | --------- | ------ |
 | Admin           | `1`       | Everything, including [encryption](encryption.md) and [backups](backup.md). |
-| Read Only       | `2`       | Reading [operators](operators.md), [radios](radios.md), the [radio allowlist](radio_allowlist.md) and [UE connections](ue_connections.md). |
-| Network Manager | `3`       | Read Only, plus writing operators, including their IPsec certificates, and the radio allowlist. |
+| Read Only       | `2`       | Viewing the network, without the content of signalling messages. |
+| Network Manager | `3`       | Managing the network. |
 
 ## Responses
 

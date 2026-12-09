@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Box, Link, Skeleton, useMediaQuery } from "@mui/material";
+import { Box, Button, Link, Skeleton, useMediaQuery } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import {
   DataGrid,
@@ -7,6 +7,8 @@ import {
   type GridPaginationModel,
 } from "@mui/x-data-grid";
 import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/contexts/AuthContext";
+import { SIGNALLING_MESSAGES_PATH } from "@/queries/signalling_messages";
 import { Link as RouterLink } from "react-router-dom";
 import OneLine from "@/components/OneLine";
 import PageHeader from "@/components/PageHeader";
@@ -135,6 +137,7 @@ const HIDDEN_ON_PHONE = {
 
 export default function Radios() {
   const theme = useTheme();
+  const auth = useAuth();
   const phone = useMediaQuery(theme.breakpoints.down("sm"));
   const [pagination, setPagination] = useState<GridPaginationModel>({
     page: 0,
@@ -159,6 +162,17 @@ export default function Radios() {
         title="Radios"
         count={radios.data?.total_count}
         description="The 4G and 5G radios connected to Ella MOCN."
+        action={
+          auth.can("signalling_message:list") && (
+            <Button
+              variant="outlined"
+              component={RouterLink}
+              to={SIGNALLING_MESSAGES_PATH}
+            >
+              Signalling Messages
+            </Button>
+          )
+        }
       />
       <QueryAlert query={radios} subject="radios" />
       {radios.isPending && <Skeleton variant="rounded" height={120} />}

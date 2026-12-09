@@ -57,11 +57,19 @@ const (
 	permUpdatePWS       permission = "pws:update"
 
 	permUpdateRadioAllowlist permission = "radio:update"
+
+	permListSignallingMessages   permission = "signalling_message:list"
+	permReadSignallingMessages   permission = "signalling_message:read"
+	permClearSignallingMessages  permission = "signalling_message:clear"
+	permUpdateSignallingSettings permission = "signalling_message:update_settings"
 )
 
-var readPermissions = []permission{permReadOperators, permSelf}
+var readPermissions = []permission{permReadOperators, permSelf, permListSignallingMessages}
 
-var operatePermissions = []permission{permUpdateOperators, permUpdateRadioAllowlist}
+var operatePermissions = []permission{
+	permUpdateOperators, permUpdateRadioAllowlist, permReadSignallingMessages, permClearSignallingMessages,
+	permUpdateSignallingSettings,
+}
 
 var permissions = map[db.Role][]permission{
 	db.RoleAdmin:          slices.Concat(readPermissions, operatePermissions, []permission{permManageUsers, permReadProfiles, permReadOIDC, permUpdateOIDC, permUpdatePWS}),
