@@ -440,9 +440,9 @@ func (s *stats) dropPath(idx uint32, fast Counters, read bool) {
 		return
 	}
 
-	live := s.slow[idx]
+	live := s.drained[idx]
 	if read {
-		live = live.add(fast)
+		live = s.slow[idx].add(fast)
 		s.pendLocked(idx, live)
 	}
 
@@ -563,7 +563,7 @@ func (p *Plane) DrainUsage() map[UsageKey]Counters {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 
-	fast, err := p.dp.paths()
+	fast, err := p.dp.paths(p.nextPath)
 	if err != nil {
 		p.log.Warn("failed to read the user-plane path counters", slog.Any("error", err))
 	}
@@ -613,7 +613,7 @@ func (c collector) Collect(ch chan<- prometheus.Metric) {
 
 	gauge(ch, enabledDesc, flag(p.cfg.Enabled))
 
-	fast, err := p.dp.paths()
+	fast, err := p.dp.paths(p.nextPath)
 	if err != nil {
 		p.log.Debug("failed to read user-plane path counters", slog.Any("error", err))
 	}

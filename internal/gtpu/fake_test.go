@@ -182,7 +182,7 @@ func (f *fakeDatapath) tunnel(teid uint32) (Counters, netip.Addr, error) {
 	return f.stats[teid], f.last[teid], nil
 }
 
-func (f *fakeDatapath) paths() (map[uint32]Counters, error) { return f.pathCounters(), nil }
+func (f *fakeDatapath) paths(uint32) (map[uint32]Counters, error) { return f.pathCounters(), nil }
 
 func (f *fakeDatapath) pathCounters() map[uint32]Counters {
 	out := map[uint32]Counters{}

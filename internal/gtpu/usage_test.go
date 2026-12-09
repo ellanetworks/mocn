@@ -217,7 +217,7 @@ type failingPaths struct {
 	*fakeDatapath
 }
 
-func (failingPaths) paths() (map[uint32]Counters, error) { return nil, errClosed }
+func (failingPaths) paths(uint32) (map[uint32]Counters, error) { return nil, errClosed }
 
 func (failingPaths) path(uint32) (Counters, error) { return Counters{}, errClosed }
 
@@ -266,4 +266,41 @@ func TestCountersDoNotDecreaseWhenAPathIsFreed(t *testing.T) {
 	}
 
 	h.symmetric(t)
+}
+
+type failingPath struct {
+	*fakeDatapath
+}
+
+func (failingPath) path(uint32) (Counters, error) { return Counters{}, errClosed }
+
+func TestCountersDoNotDecreaseWhenAFreedPathCannotBeRead(t *testing.T) {
+	h := newHarness(t)
+
+	home, err := h.p.Open(h.path(t, 7), Core, TLA(sgw), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	shared, _ := h.p.Path(7, "00102", "eNB:1")
+
+	partner, err := h.p.Open(shared, Core, TLA(sgw), 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	h.dp.pathStats[home.path] = Counters{Packets: 2, Bytes: 20}
+	h.dp.pathStats[partner.path] = Counters{Packets: 3, Bytes: 30}
+	h.p.DrainUsage()
+
+	h.p.dp = failingPath{h.dp}
+	h.p.Close(home.TEID)
+	h.p.ForgetRadio("eNB:1")
+
+	if len(h.p.paths) != 1 {
+		t.Fatalf("paths = %v, want only the live PLMN's path", h.p.paths)
+	}
+
+	radio := map[string]string{"operator": "op", "radio": "eNB:1", "direction": "uplink"}
+	wantSample(t, h.p, "ellamocn_user_plane_bytes_total", radio, 50)
 }

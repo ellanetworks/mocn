@@ -37,6 +37,7 @@ const gridSx = {
 };
 
 type OperatorRow = OperatorUEConnections & {
+  key: string;
   deleted: boolean;
   downlink_bytes: number;
   uplink_bytes: number;
@@ -105,13 +106,20 @@ function useOperatorRows(radio: Radio): OperatorRow[] {
   const rows = new Map<string, OperatorRow>(
     (radio.ue_connections_by_operator ?? []).map((o) => [
       o.operator,
-      { ...o, deleted: false, downlink_bytes: 0, uplink_bytes: 0 },
+      {
+        ...o,
+        key: o.operator,
+        deleted: false,
+        downlink_bytes: 0,
+        uplink_bytes: 0,
+      },
     ]),
   );
   for (const t of traffic.data?.rows ?? []) {
     if (!t.operator) continue;
     const key = t.operator.deleted ? `#${t.operator.id}` : t.operator.name;
     const row = rows.get(key) ?? {
+      key,
       operator: t.operator.name || `Operator ${t.operator.id}`,
       deleted: t.operator.deleted,
       ue_connections: 0,
@@ -153,9 +161,7 @@ function RadioSections({ radio }: { radio: Radio }) {
         aria-labelledby="ue-connections-title"
         rows={rows}
         columns={OPERATOR_COLUMNS}
-        getRowId={(row) =>
-          row.deleted ? `deleted:${row.operator}` : row.operator
-        }
+        getRowId={(row) => row.key}
         disableColumnSorting
         disableColumnFilter
         disableColumnMenu

@@ -472,7 +472,7 @@ func batchPerCPU[V any](m *ebpf.Map, n, cpus int) ([]uint32, []V, error) {
 	return keys[:got], values[:got*cpus], nil
 }
 
-func (d *ebpfDatapath) paths() (map[uint32]Counters, error) {
+func (d *ebpfDatapath) paths(n uint32) (map[uint32]Counters, error) {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
 
@@ -480,7 +480,7 @@ func (d *ebpfDatapath) paths() (map[uint32]Counters, error) {
 		return nil, err
 	}
 
-	keys, values, err := batchPerCPU[relayCounter](d.objs.PathStats, maxPaths, d.cpus)
+	keys, values, err := batchPerCPU[relayCounter](d.objs.PathStats, int(min(n, maxPaths)), d.cpus)
 	if err != nil {
 		return nil, err
 	}

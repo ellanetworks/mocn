@@ -45,7 +45,7 @@ const (
 	ranLeg            = 0
 	defaultQuarantine = 10 * time.Second
 	maxTunnels        = 1 << 20
-	maxPaths          = 1 << 14
+	maxPaths          = 1 << 16
 )
 
 var forwardingSysctls = []string{"/proc/sys/net/ipv4/ip_forward", "/proc/sys/net/ipv6/conf/all/forwarding"}
@@ -301,7 +301,7 @@ func (p *Plane) close() {
 
 	p.stats.loaded.Set(0)
 
-	if fast, err := p.dp.paths(); err == nil {
+	if fast, err := p.dp.paths(p.nextPath); err == nil {
 		p.stats.settle(fast)
 	} else {
 		p.log.Warn("failed to read the user-plane path counters before unloading the datapath", slog.Any("error", err))
@@ -806,7 +806,7 @@ func (p *Plane) freePathLocked() (uint32, error) {
 		return 0, ErrTooManyPaths
 	}
 
-	fast, err := p.dp.paths()
+	fast, err := p.dp.paths(p.nextPath)
 	if err != nil {
 		return 0, err
 	}

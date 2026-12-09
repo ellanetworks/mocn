@@ -6,7 +6,7 @@ description: Reference for performance results - datapath throughput, packet rat
 
 This reference document contains performance test results of Ella MOCN's datapath with [user-plane aggregation](../explanation/user_plane_aggregation_with_ebpf.md), and of its signalling.
 
-On a 16-vCPU virtual machine, Ella MOCN forwards 15 Gbps of subscriber traffic at 0% loss using about 3 vCPUs, adds under 0.1 ms of round-trip latency, and uses about 480 MiB of memory with 100,000 sessions. On a 20-core host, it relays 17,000 4G attaches or 11,000 5G registrations per second with user-plane aggregation.
+On a 16-vCPU virtual machine, Ella MOCN forwards 15 Gbps of subscriber traffic at 0% loss using about 3 vCPUs, adds under 0.1 ms of round-trip latency, and uses about 490 MiB of memory with 100,000 sessions. On a 20-core host, it relays 17,000 4G attaches or 11,000 5G registrations per second with user-plane aggregation.
 
 ## Datapath
 
@@ -87,9 +87,9 @@ The following table outlines the memory of the user plane by number of sessions,
 
 | Sessions | Tunnels | eBPF maps (MiB) | Ella MOCN process RSS (MiB) |
 | -------- | ------- | --------------- | --------------------------- |
-| 0        | 0       | 36.3            | 42.8                        |
-| 10,000   | 20,000  | 40.7            | 101.6                       |
-| 100,000  | 200,000 | 80.5            | 399.2                       |
+| 0        | 0       | 48.7            | 42.8                        |
+| 10,000   | 20,000  | 53.1            | 101.6                       |
+| 100,000  | 200,000 | 92.9            | 399.2                       |
 
 /// table-caption | <
 User-plane memory
@@ -99,7 +99,7 @@ User-plane memory
 | -------------- | -------------- | ---------- |
 | `tunnels`      | 16.0 MiB       | 136 B      |
 | `tunnel_stats` | 16.0 MiB       | 96 B       |
-| `path_stats`   | 264 KiB per CPU |           |
+| `path_stats`   | 1 MiB per CPU, plus 512 KiB |           |
 | Others         | 143 KiB        |            |
 
 /// table-caption | <
