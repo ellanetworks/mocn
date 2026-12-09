@@ -106,28 +106,6 @@ export function AggregationOff({ minHeight }: { minHeight?: number }) {
   );
 }
 
-export function OperatorLegend({ rows }: { rows: TrafficRow[] }) {
-  const theme = useTheme();
-  return (
-    <Box sx={{ display: "flex", flexWrap: "wrap", columnGap: 2, rowGap: 0.5 }}>
-      {operatorSeries(rows, theme.palette.chart.series).map((s) => (
-        <Box
-          key={s.key}
-          sx={{ display: "flex", alignItems: "center", gap: 0.75 }}
-        >
-          <Box
-            aria-hidden
-            sx={{ width: 10, height: 10, borderRadius: 0.5, bgcolor: s.color }}
-          />
-          <Typography variant="body2" color="textSecondary">
-            {s.label} {formatTraffic(s.bytes)}
-          </Typography>
-        </Box>
-      ))}
-    </Box>
-  );
-}
-
 export default function TrafficChart({
   rows,
   start,

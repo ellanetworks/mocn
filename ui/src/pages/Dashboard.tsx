@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Box,
   Card,
@@ -15,15 +15,14 @@ import {
   TableRow,
   Tooltip,
   Typography,
+  useMediaQuery,
 } from "@mui/material";
 import Grid from "@mui/material/Grid";
+import { useTheme } from "@mui/material/styles";
 import { useQuery } from "@tanstack/react-query";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 import PageHeader from "@/components/PageHeader";
-import TrafficChart, {
-  AggregationOff,
-  OperatorLegend,
-} from "@/components/TrafficChart";
+import TrafficChart, { AggregationOff } from "@/components/TrafficChart";
 import { useAuth } from "@/contexts/AuthContext";
 import { getMetrics, type Sample, sumOf } from "@/queries/metrics";
 import {
@@ -322,7 +321,43 @@ const headSx = { fontWeight: 600, whiteSpace: "nowrap" };
 const upTotal = ({ up, total }: UpCount) =>
   `${nf.format(up)} / ${nf.format(total)} up`;
 
-function OperatorsTable({ operators }: { operators: OperatorFigures[] }) {
+const MIN_TABLE_HEIGHT = 160;
+
+function useFitToWindow(enabled: boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [maxHeight, setMaxHeight] = useState<number>();
+
+  useEffect(() => {
+    if (!enabled) return;
+    const measure = () => {
+      const el = ref.current;
+      if (!el) return;
+      const overflow =
+        document.documentElement.scrollHeight - window.innerHeight;
+      const height = el.getBoundingClientRect().height;
+      setMaxHeight(Math.max(MIN_TABLE_HEIGHT, Math.floor(height - overflow)));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(document.body);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [enabled]);
+
+  return { ref, maxHeight: enabled ? maxHeight : undefined };
+}
+
+function OperatorsTable({
+  operators,
+  fit,
+}: {
+  operators: OperatorFigures[];
+  fit: boolean;
+}) {
+  const { ref, maxHeight } = useFitToWindow(fit);
   const navigate = useNavigate();
 
   if (operators.length === 0) {
@@ -351,8 +386,8 @@ function OperatorsTable({ operators }: { operators: OperatorFigures[] }) {
   );
 
   return (
-    <TableContainer>
-      <Table size="small" aria-label="Operators">
+    <TableContainer ref={ref} sx={{ maxHeight }}>
+      <Table size="small" aria-label="Operators" stickyHeader>
         <TableHead>
           <TableRow>
             <TableCell sx={headSx}>Operator</TableCell>
@@ -484,7 +519,6 @@ function TrafficPanel({ aggregation }: { aggregation?: boolean }) {
             <AggregationOff />
           ) : (
             <>
-              <OperatorLegend rows={traffic.data.rows} />
               <Box sx={{ flex: 1, minHeight: 0 }}>
                 <TrafficChart
                   rows={traffic.data.rows}
@@ -505,6 +539,8 @@ function TrafficPanel({ aggregation }: { aggregation?: boolean }) {
 
 export default function Dashboard() {
   const auth = useAuth();
+  const theme = useTheme();
+  const wide = useMediaQuery(theme.breakpoints.up("lg"));
   const metrics = useQuery({
     queryKey: ["metrics"],
     queryFn: getMetrics,
@@ -599,7 +635,7 @@ export default function Dashboard() {
             error={failedToLoad(operatorList)}
             alignTop
           >
-            <OperatorsTable operators={operators} />
+            <OperatorsTable operators={operators} fit={wide} />
           </Panel>
         </Grid>
         {auth.can("traffic:read") && (
