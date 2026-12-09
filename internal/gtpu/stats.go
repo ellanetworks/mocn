@@ -66,9 +66,50 @@ var (
 )
 
 type pathLabels struct {
-	operator  int64
-	radio     string
-	direction string
+	operator   int64
+	plmn       string
+	radio      string
+	direction  string
+	forwarding bool
+}
+
+type seriesKey struct {
+	operator         int64
+	radio, direction string
+	forwarding       bool
+}
+
+func (l pathLabels) series() seriesKey {
+	k := seriesKey{operator: l.operator, radio: l.radio, direction: l.direction, forwarding: l.forwarding}
+	if l.forwarding {
+		k.radio = ""
+	}
+
+	return k
+}
+
+type UsageKey struct {
+	Operator   int64
+	PLMN       string
+	Radio      string
+	Direction  string
+	Forwarding bool
+}
+
+func (l pathLabels) usage() UsageKey {
+	return UsageKey{Operator: l.operator, PLMN: l.plmn, Radio: l.radio, Direction: l.direction, Forwarding: l.forwarding}
+}
+
+func (c Counters) add(o Counters) Counters {
+	return Counters{Packets: c.Packets + o.Packets, Bytes: c.Bytes + o.Bytes}
+}
+
+func (c Counters) since(prev Counters) Counters {
+	if c.Packets < prev.Packets || c.Bytes < prev.Bytes {
+		return c
+	}
+
+	return Counters{Packets: c.Packets - prev.Packets, Bytes: c.Bytes - prev.Bytes}
 }
 
 type failureKey struct {
@@ -94,6 +135,9 @@ type stats struct {
 	paths      map[uint32]pathLabels
 	slow       map[uint32]Counters
 	retired    map[pathLabels]Counters
+	folded     map[seriesKey]Counters
+	drained    map[uint32]Counters
+	pending    map[pathLabels]Counters
 	operators  map[int64]*operatorStats
 	drops      map[string]uint64
 	errorInds  map[[2]string]uint64
@@ -136,12 +180,13 @@ var (
 		[]string{"operator", "interface", "procedure", "reason"}, nil)
 	packetsDesc = prometheus.NewDesc("ellamocn_user_plane_packets_total",
 		"G-PDUs relayed, by operator, radio (global eNB or gNB ID) and direction (uplink: received from a radio; "+
-			"downlink: received from the operator). End Marker and Tunnel Status messages are not counted.",
+			"downlink: received from the operator). End Marker and Tunnel Status messages, and handover data "+
+			"forwarding, are not counted.",
 		[]string{"operator", "radio", "direction"}, nil)
 	bytesDesc = prometheus.NewDesc("ellamocn_user_plane_bytes_total",
 		"Octets of the T-PDUs of the G-PDUs relayed, the inner IP packet without the GTP-U header and extension "+
 			"headers, by operator, radio (global eNB or gNB ID) and direction (uplink: received from a radio; "+
-			"downlink: received from the operator).",
+			"downlink: received from the operator). Handover data forwarding is not counted.",
 		[]string{"operator", "radio", "direction"}, nil)
 	droppedDesc = prometheus.NewDesc("ellamocn_user_plane_dropped_packets_total",
 		"GTP-U messages dropped, by operator, path (fast: eBPF datapath; slow: Ella MOCN process) and reason. "+
@@ -196,6 +241,9 @@ func newStats() *stats {
 		paths:      map[uint32]pathLabels{},
 		slow:       map[uint32]Counters{},
 		retired:    map[pathLabels]Counters{},
+		folded:     map[seriesKey]Counters{},
+		drained:    map[uint32]Counters{},
+		pending:    map[pathLabels]Counters{},
 		operators:  map[int64]*operatorStats{},
 		drops:      map[string]uint64{},
 		errorInds:  map[[2]string]uint64{},
@@ -266,6 +314,12 @@ func (s *stats) removeOperator(id int64) {
 	for l := range s.retired {
 		if l.operator == id {
 			delete(s.retired, l)
+		}
+	}
+
+	for k := range s.folded {
+		if k.operator == id {
+			delete(s.folded, k)
 		}
 	}
 }
@@ -344,6 +398,20 @@ func (s *stats) addPath(idx uint32, l pathLabels) {
 	defer s.mu.Unlock()
 
 	s.paths[idx] = l
+	s.drained[idx] = Counters{}
+}
+
+func (s *stats) pendLocked(idx uint32, cur Counters) {
+	l, ok := s.paths[idx]
+	if !ok {
+		return
+	}
+
+	if d := cur.since(s.drained[idx]); d != (Counters{}) {
+		s.pending[l] = s.pending[l].add(d)
+	}
+
+	delete(s.drained, idx)
 }
 
 func (s *stats) retirePath(idx uint32, fast Counters) {
@@ -355,33 +423,108 @@ func (s *stats) retirePath(idx uint32, fast Counters) {
 		return
 	}
 
-	c := s.retired[l]
-	c.Packets += fast.Packets + s.slow[idx].Packets
-	c.Bytes += fast.Bytes + s.slow[idx].Bytes
-	s.retired[l] = c
+	total := fast.add(s.slow[idx])
+	s.pendLocked(idx, total)
+	s.retired[l] = s.retired[l].add(total)
 
 	delete(s.slow, idx)
 	delete(s.paths, idx)
 }
 
-func (s *stats) dropPath(idx uint32) {
+func (s *stats) dropPath(idx uint32, fast Counters, read bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	delete(s.retired, s.paths[idx])
+	l, ok := s.paths[idx]
+	if !ok {
+		return
+	}
+
+	live := s.slow[idx]
+	if read {
+		live = live.add(fast)
+		s.pendLocked(idx, live)
+	}
+
+	s.folded[l.series()] = s.folded[l.series()].add(live).add(s.retired[l])
+
+	delete(s.drained, idx)
+	delete(s.retired, l)
 	delete(s.slow, idx)
 	delete(s.paths, idx)
+	s.compactLocked()
+}
+
+func (s *stats) compactLocked() {
+	feeding := map[seriesKey]bool{}
+
+	for _, l := range s.paths {
+		feeding[l.series()] = true
+	}
+
+	for l := range s.retired {
+		feeding[l.series()] = true
+	}
+
+	for k := range s.folded {
+		if !feeding[k] {
+			delete(s.folded, k)
+		}
+	}
+}
+
+func (s *stats) settle(fast map[uint32]Counters) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for idx := range s.paths {
+		cur := fast[idx].add(s.slow[idx])
+		s.pendLocked(idx, cur)
+		s.drained[idx] = cur
+	}
+}
+
+func (s *stats) drain(fast map[uint32]Counters, read bool) map[UsageKey]Counters {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	out := make(map[UsageKey]Counters, len(s.pending)+len(s.paths))
+
+	for l, c := range s.pending {
+		out[l.usage()] = c
+	}
+
+	clear(s.pending)
+
+	if !read {
+		return out
+	}
+
+	for idx, l := range s.paths {
+		cur := fast[idx].add(s.slow[idx])
+		if d := cur.since(s.drained[idx]); d != (Counters{}) {
+			k := l.usage()
+			out[k] = out[k].add(d)
+		}
+
+		s.drained[idx] = cur
+	}
+
+	return out
 }
 
 func (s *stats) forgetRadio(radio string, live map[pathLabels]bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	for l := range s.retired {
+	for l, c := range s.retired {
 		if l.radio == radio && !live[l] {
+			s.folded[l.series()] = s.folded[l.series()].add(c)
 			delete(s.retired, l)
 		}
 	}
+
+	s.compactLocked()
 }
 
 func (s *stats) slowRelayed(idx uint32, operator int64, direction string, gpdu bool, n int) {
@@ -402,19 +545,30 @@ func (s *stats) slowRelayed(idx uint32, operator int64, direction string, gpdu b
 	s.slow[idx] = c
 }
 
-func (s *stats) totalsLocked(fast map[uint32]Counters) map[pathLabels]Counters {
-	out := make(map[pathLabels]Counters, len(s.paths)+len(s.retired))
+func (s *stats) totalsLocked(fast map[uint32]Counters) map[seriesKey]Counters {
+	out := maps.Clone(s.folded)
 
-	maps.Copy(out, s.retired)
+	for l, c := range s.retired {
+		out[l.series()] = out[l.series()].add(c)
+	}
 
 	for idx, l := range s.paths {
-		c := out[l]
-		c.Packets += fast[idx].Packets + s.slow[idx].Packets
-		c.Bytes += fast[idx].Bytes + s.slow[idx].Bytes
-		out[l] = c
+		out[l.series()] = out[l.series()].add(fast[idx].add(s.slow[idx]))
 	}
 
 	return out
+}
+
+func (p *Plane) DrainUsage() map[UsageKey]Counters {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+
+	fast, err := p.dp.paths(p.nextPath)
+	if err != nil {
+		p.log.Warn("failed to read the user-plane path counters", slog.Any("error", err))
+	}
+
+	return p.stats.drain(fast, err == nil)
 }
 
 type collector struct {
@@ -459,7 +613,7 @@ func (c collector) Collect(ch chan<- prometheus.Metric) {
 
 	gauge(ch, enabledDesc, flag(p.cfg.Enabled))
 
-	fast, err := p.dp.paths()
+	fast, err := p.dp.paths(p.nextPath)
 	if err != nil {
 		p.log.Debug("failed to read user-plane path counters", slog.Any("error", err))
 	}
@@ -492,14 +646,14 @@ func (c collector) Collect(ch chan<- prometheus.Metric) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	for l, v := range s.totalsLocked(fast) {
-		o, ok := p.operators[l.operator]
-		if !ok {
+	for k, v := range s.totalsLocked(fast) {
+		o, ok := p.operators[k.operator]
+		if !ok || k.forwarding {
 			continue
 		}
 
-		counter(ch, packetsDesc, v.Packets, o.Name, l.radio, l.direction)
-		counter(ch, bytesDesc, v.Bytes, o.Name, l.radio, l.direction)
+		counter(ch, packetsDesc, v.Packets, o.Name, k.radio, k.direction)
+		counter(ch, bytesDesc, v.Bytes, o.Name, k.radio, k.direction)
 	}
 
 	for r, n := range s.drops {

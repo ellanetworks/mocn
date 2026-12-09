@@ -80,7 +80,7 @@ func TestSlowPath(t *testing.T) {
 	p.Anchor(1, "mme", anchorOf(t, host, netip.MustParseAddr("10.99.0.50")))
 
 	radio, sgw := udpPeer(t, dpRadio), udpPeer(t, dpSGW)
-	path, _ := p.Path(1, "eNB:1")
+	path, _ := p.Path(1, testPLMN, "eNB:1")
 
 	ul, err := p.Open(path, Core, TLA(dpSGW), 0x77)
 	if err != nil {

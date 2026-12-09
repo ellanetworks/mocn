@@ -43,6 +43,7 @@ nav = [
       { "Radio Allowlist" = "reference/api/radio_allowlist.md" },
       { "UE Connections" = "reference/api/ue_connections.md" },
       { "Signalling Messages" = "reference/api/signalling_messages.md" },
+      { "Traffic" = "reference/api/traffic.md" },
       { "Encryption" = "reference/api/encryption.md" },
       { "Backup" = "reference/api/backup.md" },
       { "Status" = "reference/api/status.md" },

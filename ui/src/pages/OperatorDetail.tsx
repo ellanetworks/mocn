@@ -47,6 +47,12 @@ import {
   type RadioUEConnections,
 } from "@/queries/operators";
 import { radioLabel, radioPath } from "@/queries/radios";
+import {
+  getTraffic,
+  TRAFFIC_QUERY_KEY,
+  TRAFFIC_REFRESH_MS,
+} from "@/queries/traffic";
+import { formatTraffic, lastSevenDays } from "@/utils/traffic";
 import { formatDateTime } from "@/utils/dates";
 import { GRID_SX } from "@/utils/layout";
 import {
@@ -347,8 +353,61 @@ function CoreNodes({
   );
 }
 
-function RadioConnections({ rows }: { rows: RadioUEConnections[] }) {
-  const columns: GridColDef<RadioUEConnections>[] = [
+type RadioRow = RadioUEConnections & {
+  downlink_bytes: number;
+  uplink_bytes: number;
+};
+
+const trafficColumn = (
+  field: "downlink_bytes" | "uplink_bytes",
+  headerName: string,
+): GridColDef<RadioRow> => ({
+  field,
+  headerName,
+  description: "Traffic over the last 7 days.",
+  flex: 0.5,
+  minWidth: 150,
+  renderCell: ({ row }) => <OneLine title={formatTraffic(row[field])} />,
+});
+
+function useRadioRows(operator: Operator): RadioRow[] {
+  const auth = useAuth();
+  const { start, end } = lastSevenDays();
+  const traffic = useQuery({
+    queryKey: [...TRAFFIC_QUERY_KEY, "operator", operator.name, start, end],
+    queryFn: () =>
+      getTraffic({ start, end, groupBy: "radio", operator: operator.name }),
+    enabled: auth.can("traffic:read"),
+    refetchInterval: TRAFFIC_REFRESH_MS,
+  });
+
+  const rows = new Map<string, RadioRow>(
+    (operator.ue_connections_by_radio ?? []).map((r) => [
+      r.ref,
+      { ...r, downlink_bytes: 0, uplink_bytes: 0 },
+    ]),
+  );
+  for (const t of traffic.data?.rows ?? []) {
+    if (!t.radio) continue;
+    const row = rows.get(t.radio.ref) ?? {
+      ref: t.radio.ref,
+      type: t.radio.ref.startsWith("gNB") ? "gNB" : "eNB",
+      name: t.radio.name ?? t.radio.ref,
+      ue_connections: 0,
+      downlink_bytes: 0,
+      uplink_bytes: 0,
+    };
+    rows.set(t.radio.ref, {
+      ...row,
+      downlink_bytes: t.downlink_bytes,
+      uplink_bytes: t.uplink_bytes,
+    });
+  }
+  return [...rows.values()];
+}
+
+function RadioConnections({ rows }: { rows: RadioRow[] }) {
+  const columns: GridColDef<RadioRow>[] = [
     {
       field: "ref",
       headerName: "Radio",
@@ -381,9 +440,11 @@ function RadioConnections({ rows }: { rows: RadioUEConnections[] }) {
       minWidth: 145,
       renderCell: ({ row }) => <OneLine title={String(row.ue_connections)} />,
     },
+    trafficColumn("downlink_bytes", "Downlink (7 Days)"),
+    trafficColumn("uplink_bytes", "Uplink (7 Days)"),
   ];
   return (
-    <DataGrid<RadioUEConnections>
+    <DataGrid<RadioRow>
       aria-labelledby="ue-connections-title"
       rows={rows}
       columns={columns}
@@ -427,6 +488,7 @@ function OperatorSections({
 
   const enb = operator.global_enb_id;
   const gnb = operator.global_gnb_id;
+  const radioRows = useRadioRows(operator);
   const { mmes, amfs } = operator;
   const nodeOf = (kind: CoreNodeKind, key: string) =>
     kind === "MME"
@@ -581,10 +643,10 @@ function OperatorSections({
 
       <SectionHeader
         id="ue-connections-title"
-        title="UE Connections by Radio"
-        description="The devices connected to this operator through each radio."
+        title="Radios"
+        description="The devices connected to this operator through each radio, and its traffic over the last 7 days."
       />
-      <RadioConnections rows={operator.ue_connections_by_radio ?? []} />
+      <RadioConnections rows={radioRows} />
 
       {editing?.type === "overview" && (
         <EditOverviewDialog

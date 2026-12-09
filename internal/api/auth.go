@@ -62,13 +62,17 @@ const (
 	permReadSignallingMessages   permission = "signalling_message:read"
 	permClearSignallingMessages  permission = "signalling_message:clear"
 	permUpdateSignallingSettings permission = "signalling_message:update_settings"
+
+	permReadTraffic           permission = "traffic:read"
+	permClearTraffic          permission = "traffic:clear"
+	permUpdateTrafficSettings permission = "traffic:update_settings"
 )
 
-var readPermissions = []permission{permReadOperators, permSelf, permListSignallingMessages}
+var readPermissions = []permission{permReadOperators, permSelf, permListSignallingMessages, permReadTraffic}
 
 var operatePermissions = []permission{
 	permUpdateOperators, permUpdateRadioAllowlist, permReadSignallingMessages, permClearSignallingMessages,
-	permUpdateSignallingSettings,
+	permUpdateSignallingSettings, permClearTraffic, permUpdateTrafficSettings,
 }
 
 var permissions = map[db.Role][]permission{

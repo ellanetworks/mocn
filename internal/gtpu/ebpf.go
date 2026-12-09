@@ -472,7 +472,7 @@ func batchPerCPU[V any](m *ebpf.Map, n, cpus int) ([]uint32, []V, error) {
 	return keys[:got], values[:got*cpus], nil
 }
 
-func (d *ebpfDatapath) paths() (map[uint32]Counters, error) {
+func (d *ebpfDatapath) paths(n uint32) (map[uint32]Counters, error) {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
 
@@ -480,7 +480,7 @@ func (d *ebpfDatapath) paths() (map[uint32]Counters, error) {
 		return nil, err
 	}
 
-	keys, values, err := batchPerCPU[relayCounter](d.objs.PathStats, maxPaths, d.cpus)
+	keys, values, err := batchPerCPU[relayCounter](d.objs.PathStats, int(min(n, maxPaths)), d.cpus)
 	if err != nil {
 		return nil, err
 	}
@@ -501,6 +501,29 @@ func (d *ebpfDatapath) paths() (map[uint32]Counters, error) {
 	}
 
 	return out, nil
+}
+
+func (d *ebpfDatapath) path(idx uint32) (Counters, error) {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+
+	if err := d.open(); err != nil {
+		return Counters{}, err
+	}
+
+	values := make([]relayCounter, d.cpus)
+	if err := d.objs.PathStats.Lookup(idx, values); err != nil {
+		return Counters{}, err
+	}
+
+	var c Counters
+
+	for _, v := range values {
+		c.Packets += v.Packets
+		c.Bytes += v.Bytes
+	}
+
+	return c, nil
 }
 
 func (d *ebpfDatapath) resetPath(idx uint32) error {

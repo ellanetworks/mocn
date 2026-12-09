@@ -24,6 +24,7 @@ tags:
   - name: Radio allowlist
   - name: UE connections
   - name: Signalling messages
+  - name: Traffic
   - name: Users
   - name: Single sign-on
   - name: Encryption
@@ -863,6 +864,170 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/traffic:
+    get:
+      tags: [Traffic]
+      operationId: getTraffic
+      summary: Get the traffic history
+      description: >-
+        Gets the user-plane traffic relayed, in UTC hours, as totals per group over the range or as a time series. Only
+        groups with traffic have rows. uplink_* and downlink_* exclude handover data forwarding, which forwarded_*
+        carries.
+      parameters:
+        - name: start
+          in: query
+          description: RFC 3339 time, rounded down to the hour. Defaults to 7 days before end.
+          schema:
+            type: string
+            format: date-time
+        - name: end
+          in: query
+          description: >-
+            RFC 3339 time, rounded down to the hour, excluded. Defaults to the end of the current hour.
+          schema:
+            type: string
+            format: date-time
+        - name: step
+          in: query
+          description: >-
+            hour or day gives a time series; omitted gives one total per group. The range is at most 31 days with
+            hour, and at most 366 days otherwise.
+          schema:
+            type: string
+            enum: [hour, day]
+        - name: group_by
+          in: query
+          schema:
+            type: string
+            enum: [operator, plmn, radio, none]
+            default: operator
+        - name: operator
+          in: query
+          description: The name of a live operator. Can be repeated.
+          schema:
+            type: array
+            maxItems: 64
+            items:
+              type: string
+          explode: true
+        - name: operator_id
+          in: query
+          description: The ID of an operator, live or deleted. Can be repeated.
+          schema:
+            type: array
+            maxItems: 64
+            items:
+              type: integer
+              format: int64
+              minimum: 1
+          explode: true
+        - name: plmn
+          in: query
+          description: The PLMN the UE selected, as MCC and MNC digits, such as 00101. Can be repeated.
+          schema:
+            type: array
+            maxItems: 64
+            items:
+              type: string
+              pattern: "^[0-9]{5,6}$"
+          explode: true
+        - name: radio
+          in: query
+          description: The radio's ref, as in /api/v1/radios/{ref}. Can be repeated.
+          schema:
+            type: array
+            maxItems: 64
+            items:
+              type: string
+              maxLength: 128
+          explode: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/TrafficResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      tags: [Traffic]
+      operationId: clearTraffic
+      summary: Delete the traffic history
+      description: Deletes all the traffic history.
+      responses:
+        "200":
+          $ref: "#/components/responses/Success"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/traffic/settings:
+    get:
+      tags: [Traffic]
+      operationId: getTrafficSettings
+      summary: Get the traffic history settings
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/TrafficSettings"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      tags: [Traffic]
+      operationId: updateTrafficSettings
+      summary: Update the traffic history settings
+      description: Replaces all the settings. Traffic history older than the new retention is deleted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TrafficSettings"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/TrafficSettings"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -3496,6 +3661,109 @@ components:
           type: integer
           minimum: 1
           maximum: 1000
+
+    TrafficResponse:
+      type: object
+      required: [start, end, rows]
+      properties:
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+        step:
+          type: string
+          enum: [hour, day]
+          description: Omitted when the rows are totals over the range.
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrafficRow"
+
+    TrafficRow:
+      type: object
+      required: [uplink_bytes, downlink_bytes, uplink_packets, downlink_packets, forwarded_uplink_bytes,
+        forwarded_downlink_bytes, forwarded_uplink_packets, forwarded_downlink_packets]
+      description: >-
+        Bytes are the octets of the T-PDUs, the inner IP packets without the GTP-U header. operator is in rows grouped
+        by operator or PLMN, plmn in rows grouped by PLMN, and radio in rows grouped by radio.
+      properties:
+        time:
+          type: string
+          format: date-time
+          description: Start of the hour or UTC day. Omitted when the rows are totals over the range.
+        operator:
+          $ref: "#/components/schemas/TrafficOperator"
+        plmn:
+          $ref: "#/components/schemas/PLMN"
+        radio:
+          $ref: "#/components/schemas/TrafficRadio"
+        uplink_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+        downlink_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+        uplink_packets:
+          type: integer
+          format: int64
+          minimum: 0
+        downlink_packets:
+          type: integer
+          format: int64
+          minimum: 0
+        forwarded_uplink_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+        forwarded_downlink_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+        forwarded_uplink_packets:
+          type: integer
+          format: int64
+          minimum: 0
+        forwarded_downlink_packets:
+          type: integer
+          format: int64
+          minimum: 0
+
+    TrafficOperator:
+      type: object
+      required: [id, name, deleted]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+          description: The current name, or the name at deletion.
+        deleted:
+          type: boolean
+
+    TrafficRadio:
+      type: object
+      required: [ref, name]
+      properties:
+        ref:
+          type: string
+        name:
+          type: [string, "null"]
+          description: The name the radio gave in its S1 Setup or NG Setup, while it is connected.
+
+    TrafficSettings:
+      type: object
+      required: [retention_days]
+      additionalProperties: false
+      properties:
+        retention_days:
+          type: integer
+          minimum: 1
+          maximum: 365
 
   responses:
     Unauthorized:

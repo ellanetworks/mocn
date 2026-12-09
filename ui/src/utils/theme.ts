@@ -2,6 +2,8 @@ import { createTheme } from "@mui/material/styles";
 import type {} from "@mui/x-data-grid/themeAugmentation";
 import { dark, light, type Tokens } from "@/utils/tokens";
 
+type ChartPalette = Tokens["chart"];
+
 declare module "@mui/material/styles" {
   interface CssThemeVariables {
     enabled: true;
@@ -10,11 +12,13 @@ declare module "@mui/material/styles" {
     link: string;
     borderControl: string;
     backgroundSubtle: string;
+    chart: ChartPalette;
   }
   interface PaletteOptions {
     link?: string;
     borderControl?: string;
     backgroundSubtle?: string;
+    chart?: ChartPalette;
   }
 }
 
@@ -36,6 +40,7 @@ const paletteFor = (tokens: Tokens) => ({
   },
   backgroundSubtle: tokens.backgroundSubtle,
   borderControl: tokens.borderControl,
+  chart: tokens.chart,
   DataGrid: { headerBg: tokens.backgroundSubtle },
 });
 

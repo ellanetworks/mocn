@@ -45,7 +45,7 @@ const (
 	ranLeg            = 0
 	defaultQuarantine = 10 * time.Second
 	maxTunnels        = 1 << 20
-	maxPaths          = 1 << 14
+	maxPaths          = 1 << 16
 )
 
 var forwardingSysctls = []string{"/proc/sys/net/ipv4/ip_forward", "/proc/sys/net/ipv6/conf/all/forwarding"}
@@ -86,6 +86,7 @@ type Config struct {
 
 type Path struct {
 	Operator int64
+	PLMN     string
 	Radio    string
 	derived  map[bool]netip.Addr
 }
@@ -98,6 +99,7 @@ type Tunnel struct {
 	Source     netip.Addr
 	Peer       Endpoint
 	Operator   int64
+	PLMN       string
 	Radio      string
 	forwarding bool
 	inIndex    int
@@ -113,9 +115,17 @@ func (t Tunnel) Endpoint() Endpoint {
 }
 
 type pathKey struct {
-	operator int64
-	radio    string
-	ingress  Side
+	operator   int64
+	plmn       string
+	radio      string
+	ingress    Side
+	forwarding bool
+}
+
+func (k pathKey) labels() pathLabels {
+	return pathLabels{
+		operator: k.operator, plmn: k.plmn, radio: k.radio, direction: k.ingress.direction(), forwarding: k.forwarding,
+	}
 }
 
 type pathEntry struct {
@@ -291,6 +301,12 @@ func (p *Plane) close() {
 
 	p.stats.loaded.Set(0)
 
+	if fast, err := p.dp.paths(p.nextPath); err == nil {
+		p.stats.settle(fast)
+	} else {
+		p.log.Warn("failed to read the user-plane path counters before unloading the datapath", slog.Any("error", err))
+	}
+
 	if err := p.dp.close(); err != nil {
 		p.log.Warn("failed to close the user-plane datapath", slog.Any("error", err))
 	}
@@ -458,7 +474,7 @@ func (p *Plane) setLegLocked(name string, leg uint8, on bool) error {
 	return nil
 }
 
-func (p *Plane) Path(operator int64, radio string) (Path, bool) {
+func (p *Plane) Path(operator int64, plmn, radio string) (Path, bool) {
 	p.mu.RLock()
 	o := p.operators[operator]
 	p.mu.RUnlock()
@@ -467,7 +483,7 @@ func (p *Plane) Path(operator int64, radio string) (Path, bool) {
 		return Path{}, false
 	}
 
-	return Path{Operator: operator, Radio: radio, derived: map[bool]netip.Addr{}}, true
+	return Path{Operator: operator, PLMN: plmn, Radio: radio, derived: map[bool]netip.Addr{}}, true
 }
 
 // TS 36.414 clause 5.1
@@ -654,14 +670,17 @@ func (p *Plane) openLocked(path Path, res resolution, ingress, egress Side, loca
 		return Tunnel{}, err
 	}
 
-	idx, err := p.pathLocked(pathKey{operator: path.Operator, radio: path.Radio, ingress: ingress})
+	idx, err := p.pathLocked(pathKey{
+		operator: path.Operator, plmn: path.PLMN, radio: path.Radio, ingress: ingress, forwarding: forwarding,
+	})
 	if err != nil {
 		return Tunnel{}, err
 	}
 
 	t := &Tunnel{
 		TEID: teid, Local: local, Ingress: ingress, Egress: egress, Source: src, Peer: peer, Operator: path.Operator,
-		Radio: path.Radio, forwarding: forwarding, inIndex: p.indexLocked(res, ingress), outIndex: outIndex, path: idx,
+		PLMN: path.PLMN, Radio: path.Radio, forwarding: forwarding, inIndex: p.indexLocked(res, ingress),
+		outIndex: outIndex, path: idx,
 	}
 
 	if err := p.dp.put(teid, entryOf(t, leg, p.legs[path.Operator])); err != nil {
@@ -748,7 +767,7 @@ func (p *Plane) pathLocked(k pathKey) (uint32, error) {
 
 	e := &pathEntry{key: k, idx: idx, refs: 1}
 	p.paths[k], p.pathAt[idx] = e, e
-	p.stats.addPath(idx, pathLabels{operator: k.operator, radio: k.radio, direction: k.ingress.direction()})
+	p.stats.addPath(idx, k.labels())
 
 	return idx, nil
 }
@@ -787,7 +806,7 @@ func (p *Plane) freePathLocked() (uint32, error) {
 		return 0, ErrTooManyPaths
 	}
 
-	fast, err := p.dp.paths()
+	fast, err := p.dp.paths(p.nextPath)
 	if err != nil {
 		return 0, err
 	}
@@ -821,10 +840,15 @@ func (p *Plane) unrefPathLocked(idx uint32) {
 }
 
 func (p *Plane) prunePathLocked(k pathKey, e *pathEntry) {
+	fast, err := p.dp.path(e.idx)
+	if err != nil {
+		p.log.Warn("failed to read the counters of a user-plane path before freeing it", slog.Any("error", err))
+	}
+
 	delete(p.paths, k)
 	delete(p.pathAt, e.idx)
 	p.freePaths = append(p.freePaths, e.idx)
-	p.stats.dropPath(e.idx)
+	p.stats.dropPath(e.idx, fast, err == nil)
 }
 
 func (p *Plane) ForgetRadio(radio string) {
@@ -840,7 +864,7 @@ func (p *Plane) ForgetRadio(radio string) {
 
 		if e.refs > 0 {
 			e.gone = true
-			live[pathLabels{operator: k.operator, radio: k.radio, direction: k.ingress.direction()}] = true
+			live[k.labels()] = true
 
 			continue
 		}
@@ -929,11 +953,13 @@ func (p *Plane) move(teids []uint32, path Path) {
 
 	for _, teid := range teids {
 		t := p.tunnels[teid]
-		if t == nil || t.Radio == path.Radio {
+		if t == nil || (t.Radio == path.Radio && t.PLMN == path.PLMN) {
 			continue
 		}
 
-		idx, err := p.pathLocked(pathKey{operator: t.Operator, radio: path.Radio, ingress: t.Ingress})
+		idx, err := p.pathLocked(pathKey{
+			operator: t.Operator, plmn: path.PLMN, radio: path.Radio, ingress: t.Ingress, forwarding: t.forwarding,
+		})
 		if err == nil {
 			err = p.dp.setPath(teid, idx)
 			if err != nil {
@@ -949,7 +975,7 @@ func (p *Plane) move(teids []uint32, path Path) {
 		}
 
 		p.unrefPathLocked(t.path)
-		t.path, t.Radio = idx, path.Radio
+		t.path, t.PLMN, t.Radio = idx, path.PLMN, path.Radio
 	}
 }
 

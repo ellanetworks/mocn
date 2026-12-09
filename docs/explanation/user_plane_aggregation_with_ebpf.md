@@ -19,11 +19,13 @@ Each radio sends its traffic straight to the operator's network. The radios and 
 
 ### Aggregated
 
-Ella MOCN carries the traffic between the radios and the operator's network. The operator sees only Ella MOCN's address, and the radios stay on the neutral host's private network. Subscriber traffic follows the same path as Ella MOCN's signalling to that operator, typically its IPsec tunnel. All of that operator's traffic then depends on Ella MOCN's capacity and availability.
+Ella MOCN carries the traffic between the radios and the operator's network. The operator sees only Ella MOCN's address, and the radios stay on the neutral host's private network. Subscriber traffic follows the same path as Ella MOCN's signalling to that operator, typically its IPsec tunnel.
 
-## How Ella MOCN forwards traffic
+#### How Ella MOCN forwards traffic
 
-Ella MOCN uses eBPF to relay subscriber traffic between the radios and the operators' networks in the kernel. With Traffic Control, it puts its own tunnel endpoints in place of the radios' and the operators', so each side only ever sees Ella MOCN. It never touches the traffic inside the tunnels.
+Ella MOCN uses eBPF [Traffic Control](https://docs.ebpf.io/linux/program-type/BPF_PROG_TYPE_SCHED_CLS/) to relay subscriber traffic between the radios and the operators' networks in the kernel. It puts its own tunnel endpoints in place of the radios' and the operators', so each side only ever sees Ella MOCN. It never touches the traffic inside the tunnels.
+
+Ella MOCN only measures traffic for operators with user-plane aggregation.
 
 ## More information
 

@@ -944,7 +944,7 @@ func TestDatapathCounters(t *testing.T) {
 		t.Fatalf("tunnel counters = %+v %v %v, want 3 G-PDUs and their 28 T-PDU bytes", c, last, err)
 	}
 
-	paths, err := d.dp.paths()
+	paths, err := d.dp.paths(maxPaths)
 	if err != nil || paths[1] != c {
 		t.Fatalf("path counters = %+v, %v, want %+v", paths, err, c)
 	}
@@ -958,7 +958,7 @@ func TestDatapathCounters(t *testing.T) {
 	}
 
 	moved, _, err := d.dp.tunnel(0xb00)
-	if paths, _ = d.dp.paths(); err != nil || paths[1] != c || paths[2] != (Counters{Packets: 1, Bytes: 8}) ||
+	if paths, _ = d.dp.paths(maxPaths); err != nil || paths[1] != c || paths[2] != (Counters{Packets: 1, Bytes: 8}) ||
 		moved != (Counters{Packets: c.Packets + 1, Bytes: c.Bytes + 8}) {
 		t.Fatalf("after a path move: paths %+v, tunnel %+v, %v", paths, moved, err)
 	}
@@ -971,7 +971,7 @@ func TestDatapathCounters(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if paths, _ := d.dp.paths(); paths[1] != (Counters{}) {
+	if paths, _ := d.dp.paths(maxPaths); paths[1] != (Counters{}) {
 		t.Fatalf("path counters after reset = %+v", paths[1])
 	}
 
@@ -1094,7 +1094,7 @@ func TestDatapathPathMovesKeepEveryCount(t *testing.T) {
 		t.Fatalf("tunnel counters after %d relayed G-PDUs and concurrent path moves = %+v %v, %v", relayed, c, last, err)
 	}
 
-	paths, err := d.dp.paths()
+	paths, err := d.dp.paths(maxPaths)
 	if err != nil || paths[1].Packets+paths[2].Packets != want.Packets || paths[1].Bytes+paths[2].Bytes != want.Bytes {
 		t.Fatalf("path counters = %+v, %v, want a total of %+v", paths, err, want)
 	}

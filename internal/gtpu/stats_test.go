@@ -155,7 +155,7 @@ func TestMetricsForgetARemovedOperator(t *testing.T) {
 	h.p.nextPath = maxPaths
 	h.clock.t = h.clock.t.Add(defaultQuarantine)
 
-	other, _ := h.p.Path(7, "eNB:2")
+	other, _ := h.p.Path(7, testPLMN, "eNB:2")
 	if _, err := h.p.Open(other, Core, TLA(sgw), 1); err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +197,7 @@ func TestMetricsForgetARadioThatLeft(t *testing.T) {
 	first := h.uplink(t)
 	h.dp.pathStats[first.path] = Counters{Packets: 2, Bytes: 20}
 
-	other, _ := h.p.Path(7, "eNB:2")
+	other, _ := h.p.Path(7, testPLMN, "eNB:2")
 
 	second, err := h.p.Open(other, Core, TLA(sgw), 2)
 	if err != nil {
@@ -249,7 +249,7 @@ func TestAdoptedTunnelsCountUnderTheNewRadio(t *testing.T) {
 	old, _ := h.p.Get(ul)
 	h.dp.pathStats[old.path] = Counters{Packets: 2, Bytes: 20}
 
-	to, _ := h.p.Path(7, "eNB:2")
+	to, _ := h.p.Path(7, testPLMN, "eNB:2")
 	h.p.Adopt(&source, &target, to, func(Ref) bool { return true })
 
 	moved, _ := h.p.Get(ul)

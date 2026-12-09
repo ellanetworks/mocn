@@ -149,6 +149,9 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		Plane: plane, Recorder: recorder.recorder,
 	})
 
+	ledger, stopLedger := startLedger(ctx, database, plane, cfg.UserPlane.Enabled, cfg.Logger)
+	defer stopLedger()
+
 	tunnels := ipsec.New(ipsec.Config{
 		Socket: ipsec.DefaultSocket(), Operators: database.ListOperators, Logger: cfg.Logger,
 	})
@@ -207,7 +210,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 			Frontend: cfg.Frontend,
 			Ready:    readiness(database, cfg.Logger),
 			Metrics: newRegistry(database, requests, append(append(m.Collectors(s1Gateway, ngGateway),
-				append(plane.Collectors(), tunnels)...), append(keys.Collectors(), recorder.recorder.Collectors()...)...)),
+				append(plane.Collectors(), tunnels)...), append(append(keys.Collectors(), recorder.recorder.Collectors()...), ledger.Collectors()...)...)),
 			Requests:           requests,
 			Auth:               database,
 			OIDC:               liveOIDC,
@@ -221,6 +224,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 			S1:                 s1Gateway,
 			NG:                 ngGateway,
 			SignallingMessages: recorder.service,
+			Traffic:            database,
 			SecureCookie:       cfg.TLS != nil,
 			JWTSecret:          secrets.jwt,
 			Encryption:         encryptionSvc,

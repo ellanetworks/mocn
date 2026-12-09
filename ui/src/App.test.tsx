@@ -72,6 +72,7 @@ describe("App", () => {
       ["Dashboard", "/dashboard"],
       ["Radios", "/radios"],
       ["Operators", "/operators"],
+      ["Traffic", "/traffic"],
       ["Users", "/users"],
       ["Single Sign-On", "/single-sign-on"],
     ]);
@@ -171,7 +172,7 @@ describe("App", () => {
       within(screen.getByRole("navigation", { name: "Main" }))
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Dashboard", "Radios", "Operators"]);
+    ).toEqual(["Dashboard", "Radios", "Operators", "Traffic"]);
     expect(
       within(screen.getByRole("navigation", { name: "Main" })).queryByText(
         "System",

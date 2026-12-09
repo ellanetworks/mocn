@@ -114,13 +114,13 @@ test.describe("MME status", () => {
     await assertNoA11yViolations(page, "MME details dialog");
     await details.getByRole("button", { name: "Close" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    const connections = page.getByRole("grid", {
-      name: "UE Connections by Radio",
-    });
+    const connections = page.getByRole("grid", { name: "Radios" });
     await expect(connections).toContainText("No radios.");
     await expect(connections.getByRole("columnheader")).toHaveText([
       "Radio",
       "UE Connections",
+      "Downlink (7 Days)",
+      "Uplink (7 Days)",
     ]);
     await assertNoA11yViolations(page, "Operator MME status");
 

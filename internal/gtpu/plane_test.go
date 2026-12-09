@@ -47,7 +47,7 @@ func newTestPlane(t *testing.T, teids ...uint32) (*Plane, *clock) {
 func testPath(t *testing.T, p *Plane) Path {
 	t.Helper()
 
-	path, ok := p.Path(7, "eNB:1")
+	path, ok := p.Path(7, testPLMN, "eNB:1")
 	if !ok {
 		t.Fatal("no path")
 	}
@@ -93,7 +93,7 @@ func TestOpenSelectsFamilyFromDualAddress(t *testing.T) {
 func TestOpenDerivesTheOtherFamilyFromTheRouteToThePeer(t *testing.T) {
 	p, _ := newTestPlane(t)
 	p.cfg.RANAddress = ran6GW
-	path, _ := p.Path(7, "gNB:1")
+	path, _ := p.Path(7, testPLMN, "gNB:1")
 
 	ul, err := p.Open(path, Core, append(TLA(sgw), TLA(sgw6)...), 1)
 	if err != nil {
@@ -109,7 +109,7 @@ func TestOpenDerivesTheOtherFamilyFromTheRouteToThePeer(t *testing.T) {
 		t.Fatalf("downlink = %+v, %v, want the derived IPv6 address toward the operator", dl, err)
 	}
 
-	other, _ := p.Path(7, "gNB:2")
+	other, _ := p.Path(7, testPLMN, "gNB:2")
 	if _, err := p.Open(other, RAN, TLA(netip.MustParseAddr("2001:db8:1::21")), 3); !errors.Is(err, ErrNoAddress) {
 		t.Fatalf("downlink before any IPv6 uplink = %v, want ErrNoAddress", err)
 	}
@@ -214,7 +214,7 @@ func TestDirectOperatorHasNoPath(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, ok := p.Path(7, "eNB:1"); ok {
+	if _, ok := p.Path(7, testPLMN, "eNB:1"); ok {
 		t.Fatal("direct operator has a path")
 	}
 

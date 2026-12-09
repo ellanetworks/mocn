@@ -194,7 +194,7 @@ func TestUserPlaneOffKeepsLiveSessionsRelayed(t *testing.T) {
 	wantStatus(t, h.p, StateOff, "")
 	wantState(t, h.p, StateOff, "")
 
-	if _, ok := h.p.Path(7, "eNB:1"); ok {
+	if _, ok := h.p.Path(7, testPLMN, "eNB:1"); ok {
 		t.Fatal("new sessions relayed with aggregation off")
 	}
 

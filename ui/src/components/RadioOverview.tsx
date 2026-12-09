@@ -45,13 +45,21 @@ const NAME_IE: Record<Radio["type"], string> = {
   gNB: "RAN Node Name",
 };
 
-export default function RadioOverview({ radio }: { radio: Radio }) {
+export default function RadioOverview({
+  radio,
+  compact = false,
+}: {
+  radio: Radio;
+  compact?: boolean;
+}) {
   const setup = SETUP[radio.type];
   const ng = radio.type === "gNB";
 
   return (
     <SettingsTable
       label="Overview"
+      compact={compact}
+      columns={compact ? 2 : 1}
       rows={[
         {
           label: "Name",

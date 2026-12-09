@@ -210,7 +210,7 @@ func TestPathsAreReclaimed(t *testing.T) {
 
 	h.p.nextPath = maxPaths
 
-	other, _ := h.p.Path(7, "eNB:2")
+	other, _ := h.p.Path(7, testPLMN, "eNB:2")
 
 	if _, err := h.p.Open(other, Core, TLA(sgw), 1); !errors.Is(err, ErrTooManyPaths) {
 		t.Fatalf("open during the path quarantine = %v", err)

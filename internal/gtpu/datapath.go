@@ -60,7 +60,8 @@ type datapath interface {
 	setPath(teid, idx uint32) error
 	setPolicyIPsec(on bool) error
 	tunnel(teid uint32) (Counters, netip.Addr, error)
-	paths() (map[uint32]Counters, error)
+	paths(n uint32) (map[uint32]Counters, error)
+	path(idx uint32) (Counters, error)
 	resetPath(idx uint32) error
 	drops() ([][]uint64, error)
 	resetLeg(leg uint8) error
@@ -81,13 +82,14 @@ func (noDatapath) setPolicyIPsec(bool) error         { return nil }
 func (noDatapath) tunnel(uint32) (Counters, netip.Addr, error) {
 	return Counters{}, netip.Addr{}, nil
 }
-func (noDatapath) paths() (map[uint32]Counters, error) { return nil, nil }
-func (noDatapath) resetPath(uint32) error              { return nil }
-func (noDatapath) drops() ([][]uint64, error)          { return nil, nil }
-func (noDatapath) resetLeg(uint8) error                { return nil }
-func (noDatapath) passes() ([]uint64, error)           { return nil, nil }
-func (noDatapath) mapUsage() map[string]mapUsage       { return nil }
-func (noDatapath) close() error                        { return nil }
+func (noDatapath) paths(uint32) (map[uint32]Counters, error) { return nil, nil }
+func (noDatapath) path(uint32) (Counters, error)             { return Counters{}, nil }
+func (noDatapath) resetPath(uint32) error                    { return nil }
+func (noDatapath) drops() ([][]uint64, error)                { return nil, nil }
+func (noDatapath) resetLeg(uint8) error                      { return nil }
+func (noDatapath) passes() ([]uint64, error)                 { return nil, nil }
+func (noDatapath) mapUsage() map[string]mapUsage             { return nil }
+func (noDatapath) close() error                              { return nil }
 
 // TS 29.281 clause 4.4.2.0
 // TS 29.281 clause 4.4.2.6
