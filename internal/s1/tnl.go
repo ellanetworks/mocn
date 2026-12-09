@@ -44,7 +44,7 @@ func (r *relay) tnlPath(u *ueContext) (gtpu.Path, bool) {
 		return *u.Ext.path, true
 	}
 
-	path, ok := r.plane.Path(u.OperatorID, u.Ext.radio.Ref())
+	path, ok := r.plane.Path(u.OperatorID, u.PLMN.Digits(), u.Ext.radio.Ref())
 	if ok {
 		u.Ext.path = &path
 	}

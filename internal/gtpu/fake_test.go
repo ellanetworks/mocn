@@ -86,6 +86,8 @@ func anchorOf(t *testing.T, h Host, peer netip.Addr) Anchor {
 	return Anchor{Peer: peer, Interface: name, Addresses: []netip.Addr{r.Src}}
 }
 
+const testPLMN = "00101"
+
 type fakeDatapath struct {
 	tunnels   map[uint32]relayTunnel
 	ifaces    map[string]uint64
@@ -190,6 +192,8 @@ func (f *fakeDatapath) pathCounters() map[uint32]Counters {
 
 	return out
 }
+
+func (f *fakeDatapath) path(idx uint32) (Counters, error) { return f.pathStats[idx], nil }
 
 func (f *fakeDatapath) resetPath(idx uint32) error {
 	delete(f.pathStats, idx)
@@ -301,7 +305,7 @@ func (h *harness) anchor(t *testing.T, op int64, peer netip.Addr) {
 func (h *harness) path(t *testing.T, op int64) Path {
 	t.Helper()
 
-	path, ok := h.p.Path(op, "eNB:1")
+	path, ok := h.p.Path(op, testPLMN, "eNB:1")
 	if !ok {
 		t.Fatal("no path")
 	}

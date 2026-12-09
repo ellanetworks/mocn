@@ -50,6 +50,7 @@ Ella MOCN exposes Prometheus metrics at [`GET /api/v1/metrics`](api/metrics.md).
 | `ellamocn_pws_messages_total` | Counter | `interface`, `procedure` (`write_replace_warning`, `kill`, `pws_cancel`, `pws_restart_indication`, `pws_failure_indication`), `result` (`relayed`, `no_radio`, `timeout`, …) | Public warning requests from MMEs and AMFs and indications from radios, by result. |
 | `ellamocn_signalling_messages_recorded_total` | Counter | `protocol` (`S1AP`, `NGAP`), `side` (`radio`, `core`), `direction` (`received`, `sent`) | [Signalling messages](api/signalling_messages.md) recorded. |
 | `ellamocn_signalling_messages_dropped_total` | Counter | | Signalling messages not recorded because recording fell behind. |
+| `ellamocn_traffic_history_dropped_bytes_total` | Counter | `reason` (`ledger_full`, `timeout`, `shutdown`, `invalid_key`) | Bytes of traffic that could not be added to the [traffic history](api/traffic.md). |
 | `ellamocn_ue_connections` | Gauge | `interface`, `operator` | UE connections relayed, by operator. |
 | `ellamocn_api_request_duration_seconds` | Histogram | `method`, `route`, `code` | Duration of API requests. |
 | `ellamocn_oidc_logins_total` | Counter | `outcome` (`success`, or a [login error](api/auth.md#errors)) | Logins through the identity provider, by outcome. |
@@ -82,8 +83,8 @@ With [user-plane aggregation](../explanation/user_plane_aggregation_with_ebpf.md
 | `ellamocn_user_plane_tunnels` | Gauge | `operator`, `direction` | GTP-U tunnels relayed. |
 | `ellamocn_user_plane_tunnel_setups_total` | Counter | `operator`, `direction` | GTP-U tunnels set up. |
 | `ellamocn_user_plane_tunnel_setup_failures_total` | Counter | `operator`, `interface` (`s1`, `ng`), `procedure`, `reason` (`user_plane_unavailable`, `no_route`, `route_mismatch`, `no_address`, `no_teid`, `too_many_paths`, `invalid_address`, `unknown_endpoint`, `other`) | E-RABs, PDU sessions and procedures whose user-plane transport could not be relayed. |
-| `ellamocn_user_plane_packets_total` | Counter | `operator`, `radio`, `direction` | G-PDUs relayed. End Marker and Tunnel Status messages are not counted. |
-| `ellamocn_user_plane_bytes_total` | Counter | `operator`, `radio`, `direction` | Octets of the T-PDUs of the G-PDUs relayed: the inner IP packet, without the GTP-U header and extension headers. |
+| `ellamocn_user_plane_packets_total` | Counter | `operator`, `radio`, `direction` | Packets relayed, not counting handover forwarding. |
+| `ellamocn_user_plane_bytes_total` | Counter | `operator`, `radio`, `direction` | Bytes relayed, not counting handover forwarding. |
 | `ellamocn_user_plane_dropped_packets_total` | Counter | `operator`, `path` (`fast`, `slow`), `reason` | GTP-U messages dropped. |
 | `ellamocn_user_plane_slow_path_packets_total` | Counter | `reason` | Packets on user-plane interfaces that the fast path left to the kernel. |
 | `ellamocn_user_plane_slow_path_relayed_total` | Counter | `operator`, `direction` | G-PDUs, End Markers and Tunnel Status messages relayed by the slow path. |

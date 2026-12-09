@@ -61,6 +61,7 @@ type datapath interface {
 	setPolicyIPsec(on bool) error
 	tunnel(teid uint32) (Counters, netip.Addr, error)
 	paths() (map[uint32]Counters, error)
+	path(idx uint32) (Counters, error)
 	resetPath(idx uint32) error
 	drops() ([][]uint64, error)
 	resetLeg(leg uint8) error
@@ -82,6 +83,7 @@ func (noDatapath) tunnel(uint32) (Counters, netip.Addr, error) {
 	return Counters{}, netip.Addr{}, nil
 }
 func (noDatapath) paths() (map[uint32]Counters, error) { return nil, nil }
+func (noDatapath) path(uint32) (Counters, error)       { return Counters{}, nil }
 func (noDatapath) resetPath(uint32) error              { return nil }
 func (noDatapath) drops() ([][]uint64, error)          { return nil, nil }
 func (noDatapath) resetLeg(uint8) error                { return nil }

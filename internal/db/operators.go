@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/mattn/go-sqlite3"
 )
@@ -17,6 +18,10 @@ type PLMN struct {
 
 func (p PLMN) String() string {
 	return p.MCC + "-" + p.MNC
+}
+
+func (p PLMN) Digits() string {
+	return p.MCC + p.MNC
 }
 
 type ENBIDType string
@@ -146,6 +151,10 @@ func (d *DB) updateOperator(ctx context.Context, tx querier, o Operator) error {
 	}
 
 	if err := checkAffected(res); err != nil {
+		return err
+	}
+
+	if _, err := tx.ExecContext(ctx, `UPDATE traffic_operators SET name = ? WHERE operator_id = ?`, o.Name, o.ID); err != nil {
 		return err
 	}
 
@@ -307,10 +316,17 @@ func (d *DB) DeleteOperator(ctx context.Context, id int64) (err error) {
 	ctx, done := d.observe(ctx, "DeleteOperator", poolWrite)
 	defer done(&err)
 
-	return d.exec(ctx, "delete operator", func(tx querier) error { return deleteOperator(ctx, tx, id) })
+	return d.exec(ctx, "delete operator", func(tx querier) error { return deleteOperator(ctx, tx, id, d.now()) })
 }
 
-func deleteOperator(ctx context.Context, tx querier, id int64) error {
+func deleteOperator(ctx context.Context, tx querier, id int64, now time.Time) error {
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO traffic_operators (operator_id, name, deleted_at) SELECT id, name, ? FROM operators WHERE id = ?
+		ON CONFLICT (operator_id) DO UPDATE SET name = excluded.name, deleted_at = excluded.deleted_at`,
+		now.Unix(), id); err != nil {
+		return err
+	}
+
 	res, err := tx.ExecContext(ctx, `DELETE FROM operators WHERE id = ?`, id)
 	if err != nil {
 		return err

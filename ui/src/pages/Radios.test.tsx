@@ -420,11 +420,9 @@ describe("Radios", () => {
 
     renderAt("/radios/eNB%3A001-01%3AMacroeNB-00001");
 
-    const grid = within(
-      await screen.findByRole("grid", { name: "UE Connections by Operator" }),
-    );
+    const grid = within(await screen.findByRole("grid", { name: "Operators" }));
     expect(grid.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(
-      ["Operator", "UE Connections"],
+      ["Operator", "UE Connections", "Downlink (7 Days)", "Uplink (7 Days)"],
     );
     expect(
       grid
@@ -436,8 +434,8 @@ describe("Radios", () => {
             .map((cell) => cell.textContent),
         ),
     ).toEqual([
-      ["Operator A", "2"],
-      ["Operator B", "0"],
+      ["Operator A", "2", "0 B", "0 B"],
+      ["Operator B", "0", "0 B", "0 B"],
     ]);
     expect(grid.getByRole("link", { name: "Operator B" })).toHaveAttribute(
       "href",
@@ -459,7 +457,7 @@ describe("Radios", () => {
 
     renderAt("/radios/eNB%3A001-01%3AMacroeNB-00001");
     const grid = await screen.findByRole("grid", {
-      name: "UE Connections by Operator",
+      name: "Operators",
     });
     expect(within(grid).getByText("No operators.")).toBeInTheDocument();
 
@@ -501,9 +499,10 @@ describe("Radios", () => {
       }),
     ).toBeInTheDocument();
     expect(
-      within(
-        screen.getByRole("grid", { name: "UE Connections by Operator" }),
-      ).getByRole("link", { name: "Operator A" }),
+      within(screen.getByRole("grid", { name: "Operators" })).getByRole(
+        "link",
+        { name: "Operator A" },
+      ),
     ).toBeInTheDocument();
   });
 

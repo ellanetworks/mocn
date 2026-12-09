@@ -261,13 +261,7 @@ ellamocn_radio_associations{interface="ng",state="up"} 0
         Array.from(row.querySelectorAll("th, td"), (c) => c.textContent),
       );
     expect(rows).toEqual([
-      [
-        "Operator",
-        "4G Core (MMEs)",
-        "5G Core (AMFs)",
-        "User Plane",
-        "UE Connections",
-      ],
+      ["Operator", "MMEs (4G)", "AMFs (5G)", "User Plane", "UEs"],
       ["A", "2 / 2 up", "1 / 1 up", "Ready", "4"],
       ["B", "1 / 2 up", "None", "Unavailable", "3"],
       ["C", "None", "None", "Off", "0"],

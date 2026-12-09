@@ -30,7 +30,9 @@ export type Permission =
   | "pws:update"
   | "signalling_message:list"
   | "signalling_message:read"
-  | "signalling_message:update";
+  | "signalling_message:update"
+  | "traffic:read"
+  | "traffic:update";
 
 const permissions: Record<RoleID, Permission[]> = {
   [RoleID.Admin]: [
@@ -46,12 +48,15 @@ const permissions: Record<RoleID, Permission[]> = {
     "signalling_message:list",
     "signalling_message:read",
     "signalling_message:update",
+    "traffic:read",
+    "traffic:update",
   ],
   [RoleID.ReadOnly]: [
     "user:self",
     "operator:read",
     "radio:read",
     "signalling_message:list",
+    "traffic:read",
   ],
   [RoleID.NetworkManager]: [
     "user:self",
@@ -62,6 +67,8 @@ const permissions: Record<RoleID, Permission[]> = {
     "signalling_message:list",
     "signalling_message:read",
     "signalling_message:update",
+    "traffic:read",
+    "traffic:update",
   ],
 };
 

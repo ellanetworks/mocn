@@ -20,6 +20,7 @@ import {
 import { useColorScheme, useTheme } from "@mui/material/styles";
 import AccountCircleIcon from "@mui/icons-material/AccountCircle";
 import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
+import BarChartIcon from "@mui/icons-material/BarChart";
 import ThemeIcon from "@mui/icons-material/Brightness6";
 import BugReportIcon from "@mui/icons-material/BugReport";
 import DashboardIcon from "@mui/icons-material/Dashboard";
@@ -102,6 +103,12 @@ const navSections: { title?: string; items: NavItem[] }[] = [
         label: "Operators",
         icon: <HubIcon color="primary" />,
         permission: "operator:read",
+      },
+      {
+        to: "/traffic",
+        label: "Traffic",
+        icon: <BarChartIcon color="primary" />,
+        permission: "traffic:read",
       },
     ],
   },

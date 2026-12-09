@@ -11,6 +11,11 @@ export interface Tokens {
   textPrimary: string;
   textSecondary: string;
   borderControl: string;
+  chart: {
+    uplink: string;
+    downlink: string;
+    series: string[];
+  };
 }
 
 export const light: Tokens = {
@@ -26,6 +31,24 @@ export const light: Tokens = {
   textPrimary: "rgba(0, 0, 0, 0.87)",
   textSecondary: "rgba(0, 0, 0, 0.6)",
   borderControl: "rgba(0, 0, 0, 0.42)",
+  chart: {
+    uplink: "#FF9800",
+    downlink: "#4254FB",
+    series: [
+      "#2196F3",
+      "#47A44B",
+      "#D17D00",
+      "#C2185B",
+      "#9C27B0",
+      "#009EB2",
+      "#FF5722",
+      "#795548",
+      "#546E7A",
+      "#6FA135",
+      "#3F51B5",
+      "#8C981B",
+    ],
+  },
 };
 
 export const dark: Tokens = {
@@ -41,4 +64,22 @@ export const dark: Tokens = {
   textPrimary: "#E3E5EA",
   textSecondary: "rgba(227, 229, 234, 0.66)",
   borderControl: "rgba(255, 255, 255, 0.36)",
+  chart: {
+    uplink: "#D99126",
+    downlink: "#7983E7",
+    series: [
+      "#3893DC",
+      "#4CAE50",
+      "#D99126",
+      "#E35F93",
+      "#CA60DC",
+      "#1FA1B2",
+      "#DE6945",
+      "#AB8172",
+      "#718F9D",
+      "#89C247",
+      "#7B88D1",
+      "#CDDC38",
+    ],
+  },
 };

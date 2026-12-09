@@ -12,6 +12,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -834,6 +835,9 @@ func ueLifecycle(ctx context.Context, t *testing.T, c *client, l lab) {
 	eventually(ctx, t, l.operator+" user plane up", 30*time.Second, func() error { return ping(ctx, l) })
 	eventually(ctx, t, l.operator+" user traffic through Ella MOCN", 10*time.Second, aggregated(ctx, c, l.operator, l.radio))
 
+	traffic := trafficPath{operator: l.operator, plmn: l.plmn, radio: l.radio, ue: l.srsue, dn: l.dn}
+	burst := traffic.send(ctx, t, c)
+
 	connected := l.coreLog.mark(ctx, t)
 
 	eventually(ctx, t, l.operator+" UE connection in /api/v1/ue-connections", 10*time.Second, func() error {
@@ -918,6 +922,8 @@ func ueLifecycle(ctx context.Context, t *testing.T, c *client, l lab) {
 
 		return nil
 	})
+
+	traffic.verify(ctx, t, c, burst)
 }
 
 func aggregated(ctx context.Context, c *client, operatorName, radioRef string) func() error {
@@ -964,5 +970,144 @@ func aggregated(ctx context.Context, c *client, operatorName, radioRef string) f
 		}
 
 		return nil
+	}
+}
+
+const (
+	trafficPings      = 50
+	trafficPingSize   = 1000
+	trafficPacketSize = trafficPingSize + 28
+)
+
+type trafficPath struct {
+	operator string
+	plmn     plmn
+	radio    string
+	ue       string
+	dn       string
+}
+
+type trafficRow struct {
+	Operator *struct {
+		Name    string `json:"name"`
+		Deleted bool   `json:"deleted"`
+	} `json:"operator"`
+	PLMN            *plmn `json:"plmn"`
+	UplinkBytes     int64 `json:"uplink_bytes"`
+	DownlinkBytes   int64 `json:"downlink_bytes"`
+	UplinkPackets   int64 `json:"uplink_packets"`
+	DownlinkPackets int64 `json:"downlink_packets"`
+}
+
+type trafficBurst struct {
+	baseline trafficRow
+	received int64
+}
+
+func (p trafficPath) history(ctx context.Context, c *client) ([]trafficRow, error) {
+	var got struct {
+		Rows []trafficRow `json:"rows"`
+	}
+
+	q := url.Values{"group_by": {"plmn"}, "operator": {p.operator}, "radio": {p.radio}}
+	_, err := c.do(ctx, http.MethodGet, "/api/v1/traffic?"+q.Encode(), nil, &got)
+
+	return got.Rows, err
+}
+
+func (p trafficPath) send(ctx context.Context, t *testing.T, c *client) trafficBurst {
+	t.Helper()
+
+	rows, err := p.history(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var b trafficBurst
+
+	for _, r := range rows {
+		b.baseline.UplinkBytes += r.UplinkBytes
+		b.baseline.DownlinkBytes += r.DownlinkBytes
+		b.baseline.UplinkPackets += r.UplinkPackets
+		b.baseline.DownlinkPackets += r.DownlinkPackets
+	}
+
+	out, err := compose(ctx, "exec", "-T", p.ue, "sh", "-c",
+		fmt.Sprintf("ip route replace %[1]s dev tun_srsue && ping -q -c %[2]d -i 0.2 -s %[3]d -I tun_srsue %[1]s",
+			p.dn, trafficPings, trafficPingSize))
+	if err != nil {
+		t.Fatalf("%s traffic burst: %v", p.operator, err)
+	}
+
+	for line := range strings.SplitSeq(out, "\n") {
+		var sent int64
+		if n, _ := fmt.Sscanf(line, "%d packets transmitted, %d received", &sent, &b.received); n == 2 {
+			break
+		}
+	}
+
+	if b.received == 0 {
+		t.Fatalf("%s traffic burst got no replies: %s", p.operator, out)
+	}
+
+	return b
+}
+
+func (p trafficPath) recorded(ctx context.Context, c *client, b trafficBurst) func() error {
+	return func() error {
+		rows, err := p.history(ctx, c)
+		if err != nil {
+			return err
+		}
+
+		if len(rows) != 1 {
+			return fmt.Errorf("want 1 traffic row, got %+v", rows)
+		}
+
+		r := rows[0]
+		if r.Operator == nil || r.Operator.Name != p.operator || r.Operator.Deleted || r.PLMN == nil || *r.PLMN != p.plmn {
+			return fmt.Errorf("traffic row = %+v", r)
+		}
+
+		for _, d := range []struct {
+			dir            string
+			bytes, packets int64
+		}{
+			{"uplink", r.UplinkBytes - b.baseline.UplinkBytes, r.UplinkPackets - b.baseline.UplinkPackets},
+			{"downlink", r.DownlinkBytes - b.baseline.DownlinkBytes, r.DownlinkPackets - b.baseline.DownlinkPackets},
+		} {
+			if d.bytes < b.received*trafficPacketSize || d.packets < b.received {
+				return fmt.Errorf("%s grew by %d bytes, %d packets, want at least %d replies of %d bytes",
+					d.dir, d.bytes, d.packets, b.received, trafficPacketSize)
+			}
+
+			if d.bytes > 10*trafficPings*trafficPacketSize || d.packets > 10*trafficPings {
+				return fmt.Errorf("%s grew by %d bytes, %d packets, more than 10 times the %d pings of %d bytes sent",
+					d.dir, d.bytes, d.packets, trafficPings, trafficPacketSize)
+			}
+		}
+
+		return nil
+	}
+}
+
+func (p trafficPath) verify(ctx context.Context, t *testing.T, c *client, b trafficBurst) {
+	t.Helper()
+
+	eventually(ctx, t, p.operator+" traffic in /api/v1/traffic", 150*time.Second, p.recorded(ctx, c, b))
+
+	if _, err := c.do(ctx, http.MethodDelete, "/api/v1/traffic", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	rows, err := p.history(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, r := range rows {
+		if r.UplinkBytes >= b.received*trafficPacketSize || r.DownlinkBytes >= b.received*trafficPacketSize {
+			t.Fatalf("traffic history after DELETE = %+v", rows)
+		}
 	}
 }

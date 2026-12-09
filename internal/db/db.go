@@ -277,6 +277,33 @@ var migrations = []string{
 		max_size_gb INTEGER NOT NULL CHECK (max_size_gb BETWEEN 1 AND 1000)
 	);
 	INSERT INTO signalling_message_settings (id, enabled, retention_days, max_size_gb) VALUES (1, 1, 7, 40);`,
+	`CREATE TABLE traffic (
+		bucket INTEGER NOT NULL,
+		operator_id INTEGER NOT NULL,
+		plmn TEXT NOT NULL CHECK (length(plmn) IN (5, 6)),
+		radio TEXT NOT NULL CHECK (radio != ''),
+		uplink_bytes INTEGER NOT NULL DEFAULT 0 CHECK (uplink_bytes >= 0),
+		downlink_bytes INTEGER NOT NULL DEFAULT 0 CHECK (downlink_bytes >= 0),
+		uplink_packets INTEGER NOT NULL DEFAULT 0 CHECK (uplink_packets >= 0),
+		downlink_packets INTEGER NOT NULL DEFAULT 0 CHECK (downlink_packets >= 0),
+		forwarded_uplink_bytes INTEGER NOT NULL DEFAULT 0 CHECK (forwarded_uplink_bytes >= 0),
+		forwarded_downlink_bytes INTEGER NOT NULL DEFAULT 0 CHECK (forwarded_downlink_bytes >= 0),
+		forwarded_uplink_packets INTEGER NOT NULL DEFAULT 0 CHECK (forwarded_uplink_packets >= 0),
+		forwarded_downlink_packets INTEGER NOT NULL DEFAULT 0 CHECK (forwarded_downlink_packets >= 0),
+		PRIMARY KEY (bucket, operator_id, plmn, radio)
+	) WITHOUT ROWID;
+	CREATE INDEX traffic_operator ON traffic (operator_id, bucket);
+	CREATE INDEX traffic_radio ON traffic (radio, bucket);
+	CREATE TABLE traffic_operators (
+		operator_id INTEGER PRIMARY KEY,
+		name TEXT NOT NULL CHECK (name != ''),
+		deleted_at INTEGER
+	);
+	CREATE TABLE traffic_settings (
+		id INTEGER PRIMARY KEY CHECK (id = 1),
+		retention_days INTEGER NOT NULL CHECK (retention_days BETWEEN 1 AND 365)
+	);
+	INSERT INTO traffic_settings (id, retention_days) VALUES (1, 90);`,
 }
 
 func Open(ctx context.Context, path string, opts ...Option) (*DB, error) {

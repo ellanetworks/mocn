@@ -38,6 +38,7 @@ type Config struct {
 	S1                 S1View
 	NG                 NGView
 	SignallingMessages signallingMessages
+	Traffic            trafficStore
 	JWTSecret          func() []byte
 	Encryption         Encryption
 	EncryptionKey      string
@@ -188,6 +189,10 @@ func routes(cfg Config, a *auth) []route {
 		{"GET /api/v1/signalling-messages/settings", permListSignallingMessages, getSignallingMessageSettings(cfg)},
 		{"PUT /api/v1/signalling-messages/settings", permUpdateSignallingSettings, updateSignallingMessageSettings(a)},
 		{"GET /api/v1/signalling-messages/{id}", permReadSignallingMessages, getSignallingMessage(cfg)},
+		{"GET /api/v1/traffic", permReadTraffic, getTraffic(cfg)},
+		{"DELETE /api/v1/traffic", permClearTraffic, clearTraffic(a)},
+		{"GET /api/v1/traffic/settings", permReadTraffic, getTrafficSettings(cfg)},
+		{"PUT /api/v1/traffic/settings", permUpdateTrafficSettings, updateTrafficSettings(a)},
 
 		{"GET /api/v1/radio-allowlist", permReadOperators, listAllowedRadios(cfg)},
 		{"POST /api/v1/radio-allowlist", permUpdateRadioAllowlist, createAllowedRadio(a)},

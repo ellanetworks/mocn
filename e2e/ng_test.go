@@ -167,6 +167,9 @@ func ngLifecycle(ctx context.Context, t *testing.T, c *client, l lab5G) {
 
 	eventually(ctx, t, l.operator+" user traffic through Ella MOCN", 10*time.Second, aggregated(ctx, c, l.operator, l.radio))
 
+	traffic := trafficPath{operator: l.operator, plmn: l.plmn, radio: l.radio, ue: l.ue, dn: l.dn}
+	burst := traffic.send(ctx, t, c)
+
 	eventually(ctx, t, l.operator+" UE connection in /api/v1/ue-connections", 10*time.Second, func() error {
 		items, err := radioUEs(ctx, c, l.radio)
 		if err != nil {
@@ -210,6 +213,8 @@ func ngLifecycle(ctx context.Context, t *testing.T, c *client, l lab5G) {
 	_, _ = compose(ctx, "exec", "-T", l.dnHost, "ping", "-c", "3", "-W", "2", addr)
 
 	eventually(ctx, t, l.gnb+" paged", 30*time.Second, logContainsAfter(ctx, "Rx PDU: Paging", idle, "logs", "--no-color", l.gnb))
+
+	traffic.verify(ctx, t, c, burst)
 }
 
 func TestNGDeregistration(t *testing.T) {

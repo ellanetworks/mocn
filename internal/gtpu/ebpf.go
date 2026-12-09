@@ -503,6 +503,29 @@ func (d *ebpfDatapath) paths() (map[uint32]Counters, error) {
 	return out, nil
 }
 
+func (d *ebpfDatapath) path(idx uint32) (Counters, error) {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+
+	if err := d.open(); err != nil {
+		return Counters{}, err
+	}
+
+	values := make([]relayCounter, d.cpus)
+	if err := d.objs.PathStats.Lookup(idx, values); err != nil {
+		return Counters{}, err
+	}
+
+	var c Counters
+
+	for _, v := range values {
+		c.Packets += v.Packets
+		c.Bytes += v.Bytes
+	}
+
+	return c, nil
+}
+
 func (d *ebpfDatapath) resetPath(idx uint32) error {
 	d.mu.RLock()
 	defer d.mu.RUnlock()

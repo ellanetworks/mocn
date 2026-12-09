@@ -20,6 +20,11 @@ import Grid from "@mui/material/Grid";
 import { useQuery } from "@tanstack/react-query";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 import PageHeader from "@/components/PageHeader";
+import TrafficChart, {
+  AggregationOff,
+  OperatorLegend,
+} from "@/components/TrafficChart";
+import { useAuth } from "@/contexts/AuthContext";
 import { getMetrics, type Sample, sumOf } from "@/queries/metrics";
 import {
   type CoreNode,
@@ -29,8 +34,14 @@ import {
   type UserPlaneStatus,
 } from "@/queries/operators";
 import { getStatus } from "@/queries/status";
+import {
+  getTraffic,
+  TRAFFIC_QUERY_KEY,
+  TRAFFIC_REFRESH_MS,
+} from "@/queries/traffic";
 import { formatDateTime } from "@/utils/dates";
 import { operatorPath, USER_PLANE_REASONS } from "@/utils/operators";
+import { lastSevenDays } from "@/utils/traffic";
 
 export const DASHBOARD_REFRESH_MS = 5000;
 
@@ -345,11 +356,11 @@ function OperatorsTable({ operators }: { operators: OperatorFigures[] }) {
         <TableHead>
           <TableRow>
             <TableCell sx={headSx}>Operator</TableCell>
-            <TableCell sx={headSx}>4G Core (MMEs)</TableCell>
-            <TableCell sx={headSx}>5G Core (AMFs)</TableCell>
+            <TableCell sx={headSx}>MMEs (4G)</TableCell>
+            <TableCell sx={headSx}>AMFs (5G)</TableCell>
             <TableCell sx={headSx}>User Plane</TableCell>
             <TableCell sx={headSx} align="right">
-              UE Connections
+              UEs
             </TableCell>
           </TableRow>
         </TableHead>
@@ -361,7 +372,7 @@ function OperatorsTable({ operators }: { operators: OperatorFigures[] }) {
               onClick={() => navigate(operatorPath(o.name))}
               sx={{ cursor: "pointer" }}
             >
-              <TableCell>
+              <TableCell sx={{ whiteSpace: "nowrap" }}>
                 <Box
                   component={RouterLink}
                   to={operatorPath(o.name)}
@@ -442,7 +453,58 @@ const LOCKED_HINT =
 
 const TILE = { xs: 12, sm: "grow" } as const;
 
+function TrafficPanel({ aggregation }: { aggregation?: boolean }) {
+  const { start, end } = lastSevenDays();
+  const traffic = useQuery({
+    queryKey: [...TRAFFIC_QUERY_KEY, "dashboard", start, end],
+    queryFn: () => getTraffic({ start, end, step: "day", groupBy: "operator" }),
+    refetchInterval: TRAFFIC_REFRESH_MS,
+  });
+
+  return (
+    <Panel
+      title="Traffic by Operator (Last 7 Days)"
+      to="/traffic"
+      loading={traffic.isPending}
+      error={failedToLoad(traffic)}
+      minHeight={200}
+      alignTop
+    >
+      {traffic.data && (
+        <Box
+          sx={{
+            alignSelf: "stretch",
+            width: "100%",
+            minHeight: 168,
+            display: "flex",
+            flexDirection: "column",
+          }}
+        >
+          {aggregation === false && traffic.data.rows.length === 0 ? (
+            <AggregationOff />
+          ) : (
+            <>
+              <OperatorLegend rows={traffic.data.rows} />
+              <Box sx={{ flex: 1, minHeight: 0 }}>
+                <TrafficChart
+                  rows={traffic.data.rows}
+                  start={traffic.data.start}
+                  end={traffic.data.end}
+                  step="day"
+                  mode="operator"
+                  compact
+                />
+              </Box>
+            </>
+          )}
+        </Box>
+      )}
+    </Panel>
+  );
+}
+
 export default function Dashboard() {
+  const auth = useAuth();
   const metrics = useQuery({
     queryKey: ["metrics"],
     queryFn: getMetrics,
@@ -486,15 +548,6 @@ export default function Dashboard() {
     samples,
     "ellamocn_user_plane_bpf_map_memory_bytes",
   );
-  const mapFill = samples
-    .filter((s) => s.name === "ellamocn_user_plane_bpf_map_entries")
-    .map((s) => {
-      const max = sumOf(samples, "ellamocn_user_plane_bpf_map_max_entries", {
-        map: s.labels.map,
-      });
-      return max ? s.value / max : 0;
-    });
-  const fullest = mapFill.length ? Math.max(...mapFill) : undefined;
 
   return (
     <Box component="section" aria-labelledby="dashboard-title">
@@ -538,7 +591,7 @@ export default function Dashboard() {
       </Section>
 
       <Section title="Operators">
-        <Grid size={12}>
+        <Grid size={{ xs: 12, lg: auth.can("traffic:read") ? 6 : 12 }}>
           <Panel
             title="Core Network Nodes and UE Connections"
             to="/operators"
@@ -549,6 +602,11 @@ export default function Dashboard() {
             <OperatorsTable operators={operators} />
           </Panel>
         </Grid>
+        {auth.can("traffic:read") && (
+          <Grid size={{ xs: 12, lg: 6 }}>
+            <TrafficPanel aggregation={aggregation} />
+          </Grid>
+        )}
       </Section>
 
       <Section title="System">
@@ -588,7 +646,7 @@ export default function Dashboard() {
                 </SystemItem>
                 <SystemItem
                   label="User-Plane Aggregation"
-                  hint="Whether Ella MOCN can relay operators' user traffic (ran.user_plane.enabled in the configuration file). Each operator then turns it on or off."
+                  hint="Whether Ella MOCN can relay operators' user traffic. Each operator then turns it on or off."
                 >
                   {aggregation === undefined
                     ? "N/A"
@@ -598,17 +656,13 @@ export default function Dashboard() {
                 </SystemItem>
                 <SystemItem
                   label="Datapath Memory"
-                  hint="Kernel memory held by the eBPF tables of the user-plane datapath, and how full the fullest table is. Off: user-plane aggregation is off, so the datapath is not loaded."
+                  hint="Kernel memory held by the eBPF tables of the user-plane datapath. Off: user-plane aggregation is off, so the datapath is not loaded."
                 >
                   {aggregation === false
                     ? "Off"
                     : datapathMemory === undefined
                       ? "N/A"
-                      : `${formatBytes(datapathMemory)}${
-                          fullest === undefined
-                            ? ""
-                            : ` · ${Math.round(fullest * 100)}% full`
-                        }`}
+                      : formatBytes(datapathMemory)}
                 </SystemItem>
                 <SystemItem
                   label="Encryption Key"
