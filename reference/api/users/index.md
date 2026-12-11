@@ -1,0 +1,390 @@
+# Users
+
+Paths under `/api/v1/users/me` act on the user of the token.
+
+## Get My User
+
+This path returns the user of the token.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/users/me` |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `email` | string | Email address. |
+| `role_id` | int | `1` to `3`. See [roles](<https://docs.ellanetworks.com/mocn/reference/api/index.md#roles>). |
+| `password_set` | boolean | The user has a password. |
+| `oidc_linked` | boolean | The user is linked to an account at the current [identity provider](<https://docs.ellanetworks.com/mocn/reference/api/oidc/index.md>). |
+
+The other paths that return users return the same fields.
+
+### Sample Response
+
+```
+{
+    "result": {
+        "email": "admin@example.com",
+        "role_id": 1,
+        "password_set": true,
+        "oidc_linked": false
+    }
+}
+```
+
+## Update My Password
+
+This path updates the password of the token's user.
+
+| Method | Path |
+| --- | --- |
+| PUT | `/api/v1/users/me/password` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `current_password` | string | Yes | Current password. |
+| `password` | string | Yes | New password. |
+
+### Sample Request
+
+```
+{
+    "current_password": "correct horse",
+    "password": "correct horse battery"
+}
+```
+
+### Sample Response
+
+```
+{
+    "result": {
+        "message": "Password updated successfully"
+    }
+}
+```
+
+## List Users
+
+This path returns the users.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/users` |
+
+### Query Parameters
+
+| Name | In | Type | Default | Allowed | Description |
+| --- | --- | --- | --- | --- | --- |
+| `page` | query | int | `1` | `>= 1` | 1-based page index. |
+| `per_page` | query | int | `25` | `1…100` | Number of items per page. |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "items": [
+            {
+                "email": "admin@example.com",
+                "role_id": 1,
+                "password_set": true,
+                "oidc_linked": false
+            },
+            {
+                "email": "noc@example.com",
+                "role_id": 3,
+                "password_set": true,
+                "oidc_linked": false
+            },
+            {
+                "email": "viewer@example.com",
+                "role_id": 2,
+                "password_set": true,
+                "oidc_linked": false
+            }
+        ],
+        "page": 1,
+        "per_page": 25,
+        "total_count": 3
+    }
+}
+```
+
+## Create a User
+
+This path creates a user.
+
+| Method | Path |
+| --- | --- |
+| POST | `/api/v1/users` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `email` | string | Yes | Email address. |
+| `password` | string | No | Password. |
+| `role_id` | int | Yes | `1` to `3`. See [roles](<https://docs.ellanetworks.com/mocn/reference/api/index.md#roles>). |
+
+### Sample Request
+
+```
+{
+    "email": "noc@example.com",
+    "password": "another horse",
+    "role_id": 3
+}
+```
+
+### Sample Response
+
+```
+{
+    "result": {
+        "message": "User created successfully"
+    }
+}
+```
+
+## Get a User
+
+This path returns a user.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/users/{email}` |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "email": "noc@example.com",
+        "role_id": 3,
+        "password_set": true,
+        "oidc_linked": false
+    }
+}
+```
+
+## Update a User
+
+This path sets the role of a user.
+
+| Method | Path |
+| --- | --- |
+| PUT | `/api/v1/users/{email}` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `role_id` | int | Yes | `1` to `3`. |
+
+### Sample Request
+
+```
+{
+    "role_id": 2
+}
+```
+
+### Sample Response
+
+```
+{
+    "result": {
+        "message": "User updated successfully"
+    }
+}
+```
+
+## Update a User's Password
+
+This path sets the password of a user.
+
+| Method | Path |
+| --- | --- |
+| PUT | `/api/v1/users/{email}/password` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `password` | string | Yes | New password. |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "message": "Password updated successfully"
+    }
+}
+```
+
+## Remove a User's Password
+
+This path removes the password of a user.
+
+| Method | Path |
+| --- | --- |
+| DELETE | `/api/v1/users/{email}/password` |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "message": "Password removed successfully"
+    }
+}
+```
+
+## Unlink a User
+
+This path unlinks a user from their account at the identity provider.
+
+| Method | Path |
+| --- | --- |
+| DELETE | `/api/v1/users/{email}/oidc` |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "message": "User unlinked successfully"
+    }
+}
+```
+
+## Delete a User
+
+This path deletes a user.
+
+| Method | Path |
+| --- | --- |
+| DELETE | `/api/v1/users/{email}` |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "message": "User deleted successfully"
+    }
+}
+```
+
+## Create an API Token
+
+This path creates an API token, and returns it the only time it is shown.
+
+| Method | Path |
+| --- | --- |
+| POST | `/api/v1/users/me/api-tokens` |
+| POST | `/api/v1/users/{email}/api-tokens` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `name` | string | Yes | Token name. |
+| `expires_at` | string | No | Expiry time. Without it, the token does not expire. |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `token` | string | `ellamocn_`, the token identifier, `_` and the secret. |
+
+### Sample Request
+
+```
+{
+    "name": "Prometheus scraper",
+    "expires_at": "2027-11-13T00:00:00Z"
+}
+```
+
+### Sample Response
+
+```
+{
+    "result": {
+        "token": "ellamocn_95Q0Y4lBtx2O_FAPT4VAIG3XDCT2V3D2LTEEYCS"
+    }
+}
+```
+
+## List API Tokens
+
+This path returns the user's API tokens.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/users/me/api-tokens` |
+| GET | `/api/v1/users/{email}/api-tokens` |
+
+### Query Parameters
+
+| Name | In | Type | Default | Allowed | Description |
+| --- | --- | --- | --- | --- | --- |
+| `page` | query | int | `1` | `>= 1` | 1-based page index. |
+| `per_page` | query | int | `25` | `1…100` | Number of items per page. |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | string | Token identifier: the part of the token between `ellamocn_` and the next `_`. |
+| `name` | string | Name. |
+| `created_at` | string | Creation time. |
+| `expires_at` | string | Expiry time. Absent for a token that does not expire. |
+| `last_used_at` | string | Time of the last use. Absent for a token never used. |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "items": [
+            {
+                "id": "95Q0Y4lBtx2O",
+                "name": "Prometheus scraper",
+                "created_at": "2026-11-13T16:30:39.168Z",
+                "expires_at": "2027-11-13T00:00:00.000Z",
+                "last_used_at": "2026-11-13T16:30:55.267Z"
+            }
+        ],
+        "page": 1,
+        "per_page": 25,
+        "total_count": 1
+    }
+}
+```
+
+## Delete an API Token
+
+This path deletes an API token.
+
+| Method | Path |
+| --- | --- |
+| DELETE | `/api/v1/users/me/api-tokens/{id}` |
+| DELETE | `/api/v1/users/{email}/api-tokens/{id}` |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "message": "API token deleted successfully"
+    }
+}
+```
