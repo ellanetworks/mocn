@@ -50,6 +50,13 @@ Ella MOCN can reach each operator's core through an encrypted IPsec tunnel to th
 
 Ella MOCN does not encrypt S1 and NG toward the radios, and does not check a radio's identity. Protect the link to the radios, for example with IPsec set up on the host or a private network.
 
+## Post-Quantum
+
+Ella MOCN supports post-quantum key exchanges:
+
+- **TLS**: TLS 1.3 uses the hybrid X25519MLKEM768 key exchange when the client supports it.
+- **IPsec**: per operator, the tunnel can add an ML-KEM key exchange to the (EC)DH one ([RFC 9370](https://www.rfc-editor.org/rfc/rfc9370)). The SeGW must support it.
+
 ## Minimal Attack Surface
 
 Ella MOCN minimizes its attack surface through minimal packaging:

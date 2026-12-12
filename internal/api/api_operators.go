@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -336,6 +337,7 @@ func ipsecAuditDetails(old, cur *db.IPsec, pskSent bool) string {
 		{"operator CA", old.OperatorCA != cur.OperatorCA},
 		{"inner addresses", old.InnerIPv4 != cur.InnerIPv4 || old.InnerIPv6 != cur.InnerIPv6},
 		{"operator networks", !slices.Equal(old.OperatorNetworks, cur.OperatorNetworks)},
+		{"additional key exchange to " + cmp.Or(string(cur.AdditionalKE), "none"), old.AdditionalKE != cur.AdditionalKE},
 		{"PSK", pskSent},
 	} {
 		if c.diff {

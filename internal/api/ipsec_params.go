@@ -36,6 +36,7 @@ type IPsec struct {
 	PSKSet           bool              `json:"psk_set"`
 	InnerAddresses   []string          `json:"inner_addresses"`
 	OperatorNetworks []string          `json:"operator_networks"`
+	AdditionalKE     string            `json:"additional_key_exchange,omitempty"`
 	Certificate      *IPsecCertificate `json:"certificate,omitempty"`
 	CSR              *IPsecCSR         `json:"csr,omitempty"`
 	Status           *IPsecStatus      `json:"status,omitempty"`
@@ -89,6 +90,13 @@ func ipsecOf(p IPsec, o db.Operator) (*db.IPsec, error) {
 
 	if err := ipsecAuthOf(p, out); err != nil {
 		return nil, err
+	}
+
+	switch ke := db.KeyExchange(p.AdditionalKE); ke {
+	case "", db.MLKEM768, db.MLKEM1024:
+		out.AdditionalKE = ke
+	default:
+		return nil, errors.New("ipsec.additional_key_exchange must be ml-kem-768 or ml-kem-1024")
 	}
 
 	if err := innerAddressesOf(p.InnerAddresses, out); err != nil {
@@ -322,6 +330,7 @@ func ipsecResponse(p *db.IPsec, c *db.OperatorCertificate) *IPsec {
 		SeGW:    SeGW{Address: p.SeGWAddress, ID: p.SeGWID},
 		LocalID: p.LocalID, Auth: string(p.Auth), OperatorCA: p.OperatorCA,
 		PSKSet: p.PSK != "", InnerAddresses: []string{}, OperatorNetworks: make([]string, 0, len(p.OperatorNetworks)),
+		AdditionalKE: string(p.AdditionalKE),
 	}
 
 	for _, a := range []netip.Addr{p.InnerIPv4, p.InnerIPv6} {

@@ -323,6 +323,42 @@ func TestTunnelDownReconnects(t *testing.T) {
 	}
 }
 
+func TestAdditionalKeyExchange(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t, pskOperator(1, "A", "203.0.113.1", "10.45.0.0/16"))
+	h.pass(t)
+	h.settle(t)
+
+	if got := h.f.conns["mocn-1"].Get("proposals"); !reflect.DeepEqual(got, ikeProposals) {
+		t.Fatalf("proposals = %v", got)
+	}
+
+	h.ops[0].IPsec.AdditionalKE = db.MLKEM768
+	h.pass(t)
+
+	if _, ok := h.f.sas["mocn-1"]; ok {
+		t.Fatal("the tunnel was kept after its additional key exchange changed")
+	}
+
+	h.pass(t)
+	h.settle(t)
+
+	want := []string{
+		"aes128gcm16-prfsha256-ecp256-ke1_mlkem768",
+		"aes256gcm16-prfsha384-ecp384-ke1_mlkem768",
+		"aes256gcm16-prfsha384-x25519-ke1_mlkem768",
+		"aes128-sha256-prfsha256-modp2048-ke1_mlkem768",
+	}
+	if got := h.f.conns["mocn-1"].Get("proposals"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("proposals = %v", got)
+	}
+
+	if s := h.status(t, 1); s.State != StateUp {
+		t.Fatalf("status = %+v", s)
+	}
+}
+
 func TestSettingsChangeReconnects(t *testing.T) {
 	t.Parallel()
 

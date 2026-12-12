@@ -55,7 +55,7 @@ const (
 )
 
 const segwConf = `charon {
-	load = random drbg nonce kdf openssl pem pkcs1 pkcs8 x509 revocation constraints pubkey curl ldap kernel-netlink socket-default vici
+	load = random drbg nonce kdf openssl ml pem pkcs1 pkcs8 x509 revocation constraints pubkey curl ldap kernel-netlink socket-default vici
 	plugins {
 		vici {
 			socket = unix://` + segwSocket + `
@@ -86,6 +86,7 @@ type integration struct {
 	segw     client
 	segwKeys []string
 	segwESP  string
+	segwIKE  string
 	m        *Manager
 	mu       sync.Mutex
 	op       db.Operator
@@ -181,6 +182,39 @@ func TestIntegration(t *testing.T) {
 			e.sctp(t, coreIPv4, innerIPv4)
 		})
 	}
+
+	t.Run("an additional ML-KEM-768 key exchange", func(t *testing.T) {
+		e.segwIKE = "aes128gcm16-prfsha256-ecp256-ke1_mlkem768"
+		defer func() { e.segwIKE = "" }()
+
+		before := e.ikeID(t)
+
+		e.segwUse(t, e.issueSeGW(e.crlURL, false))
+		e.update(func() { e.op.IPsec.AdditionalKE = db.MLKEM768 })
+
+		waitUntil(t, upTimeout, func() bool {
+			s, _ := e.m.Status(1)
+			return s.State == StateUp && e.ikeID(t) != before
+		})
+		e.sctp(t, coreIPv4, innerIPv4)
+
+		if got := e.ikeKE(t); got != "ECP_256/ML_KEM_768" {
+			t.Fatalf("key exchanges = %q", got)
+		}
+	})
+
+	t.Run("an additional key exchange the SeGW does not support", func(t *testing.T) {
+		e.segwUse(t, e.issueSeGW(e.crlURL, false))
+		e.reset(t)
+
+		waitUntil(t, upTimeout, func() bool {
+			s, _ := e.m.Status(1)
+			return s.State == StateDown && s.Reason == ReasonProposalRejected
+		})
+
+		e.update(func() { e.op.IPsec.AdditionalKE = "" })
+		e.waitState(t, StateUp)
+	})
 
 	t.Run("a self-signed SeGW certificate trusted directly", func(t *testing.T) {
 		key := newKey(t)
@@ -523,7 +557,7 @@ func (e *integration) segwUse(t *testing.T, cert *x509.Certificate) {
 	conn := msg(
 		"version", "2",
 		"local_addrs", []string{segwAddr},
-		"proposals", []string{"aes128gcm16-prfsha256-ecp256"},
+		"proposals", []string{cmp.Or(e.segwIKE, "aes128gcm16-prfsha256-ecp256")},
 		"local", msg("auth", "pubkey", "certs", []string{string(cert.Raw)}, "id", id),
 		"remote", msg("auth", "pubkey", "cacerts", []string{string(e.ca.cert.Raw)}, "id", ellaName),
 		"children", msg("net", msg(
@@ -728,6 +762,26 @@ func (e *integration) ikeID(t *testing.T) string {
 				id, _ := sa.Get("uniqueid").(string)
 				return id
 			}
+		}
+	}
+
+	return ""
+}
+
+func (e *integration) ikeKE(t *testing.T) string {
+	t.Helper()
+
+	msgs, err := e.dialElla(t).Stream(t.Context(), "list-sas", "list-sa", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, m := range msgs {
+		if sa, ok := m.Get(connName(1)).(*vici.Message); ok {
+			dh, _ := sa.Get("dh-group").(string)
+			ake, _ := sa.Get("ake1").(string)
+
+			return dh + "/" + ake
 		}
 	}
 

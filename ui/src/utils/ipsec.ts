@@ -1,4 +1,9 @@
-import type { IPsec, IPsecAuth, IPsecReason } from "@/queries/operators";
+import type {
+  IPsec,
+  IPsecAuth,
+  IPsecReason,
+  KeyExchange,
+} from "@/queries/operators";
 import {
   addressRow,
   type AddressRow,
@@ -22,6 +27,11 @@ export const IPSEC_REASONS: Record<IPsecReason, string> = {
 export const IPSEC_STATUS_HELP =
   "Up: the tunnel to the SeGW carries all operator networks. Connecting: Ella MOCN is setting it up. Down: the last attempt failed; Ella MOCN tries again. Unavailable: Ella MOCN cannot reach its IPsec daemon.";
 
+export const KEY_EXCHANGES: Record<KeyExchange, string> = {
+  "ml-kem-768": "ML-KEM-768",
+  "ml-kem-1024": "ML-KEM-1024",
+};
+
 export const PSK_MIN = 16;
 
 export const PSK_MAX = 256;
@@ -37,6 +47,7 @@ export interface IPsecForm {
   innerIPv4: string;
   innerIPv6: string;
   networks: AddressRow[];
+  additionalKE: KeyExchange | "";
 }
 
 export const ipsecForm = (ipsec?: IPsec): IPsecForm => {
@@ -55,6 +66,7 @@ export const ipsecForm = (ipsec?: IPsec): IPsecForm => {
       ? ipsec.operator_networks
       : [""]
     ).map(addressRow),
+    additionalKE: ipsec?.additional_key_exchange ?? "",
   };
 };
 
@@ -166,4 +178,5 @@ export const ipsecParams = (form: IPsecForm): IPsec => ({
     .map((a) => a.trim())
     .filter((a) => a !== ""),
   operator_networks: form.networks.map((n) => n.address.trim()),
+  additional_key_exchange: form.additionalKE || undefined,
 });

@@ -18,6 +18,13 @@ const (
 	IPsecPSK         IPsecAuth = "psk"
 )
 
+type KeyExchange string
+
+const (
+	MLKEM768  KeyExchange = "ml-kem-768"
+	MLKEM1024 KeyExchange = "ml-kem-1024"
+)
+
 type IPsec struct {
 	SeGWAddress      string
 	SeGWID           string
@@ -28,6 +35,7 @@ type IPsec struct {
 	InnerIPv4        netip.Addr
 	InnerIPv6        netip.Addr
 	OperatorNetworks []netip.Prefix
+	AdditionalKE     KeyExchange
 }
 
 func (p *IPsec) Path() string {
@@ -64,9 +72,9 @@ func (d *DB) insertIPsec(ctx context.Context, tx querier, operatorID int64, p *I
 	}
 
 	if _, err := tx.ExecContext(ctx, `INSERT INTO operator_ipsec (operator_id, segw_address, segw_id, local_id, auth,
-		operator_ca, psk, inner_ipv4, inner_ipv6) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		operator_ca, psk, inner_ipv4, inner_ipv6, additional_key_exchange) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		operatorID, p.SeGWAddress, nullableString(p.SeGWID), nullableString(p.LocalID), p.Auth,
-		nullableString(p.OperatorCA), psk, nullableAddr(p.InnerIPv4), nullableAddr(p.InnerIPv6)); err != nil {
+		nullableString(p.OperatorCA), psk, nullableAddr(p.InnerIPv4), nullableAddr(p.InnerIPv6), nullableString(string(p.AdditionalKE))); err != nil {
 		if strings.Contains(err.Error(), "inner_ipv") {
 			return operatorError(err, "IPsec inner address "+innerAddresses(p))
 		}
@@ -234,21 +242,23 @@ func (r ipsecRange) describe() string {
 
 func (d *DB) loadIPsec(ctx context.Context, q querier, byID map[int64]*Operator) error {
 	if err := each(ctx, q, `SELECT operator_id, segw_address, segw_id, local_id, auth, operator_ca, CAST(psk AS BLOB),
-		inner_ipv4, inner_ipv6 FROM operator_ipsec`,
+		inner_ipv4, inner_ipv6, additional_key_exchange FROM operator_ipsec`,
 		func(s scanner) error {
 			var (
 				id                                        int64
 				p                                         IPsec
 				psk                                       []byte
 				segwID, localID, ca, innerIPv4, innerIPv6 sql.NullString
+				additionalKE                              sql.NullString
 			)
 
 			if err := s.Scan(&id, &p.SeGWAddress, &segwID, &localID, &p.Auth, &ca, &psk, &innerIPv4,
-				&innerIPv6); err != nil {
+				&innerIPv6, &additionalKE); err != nil {
 				return err
 			}
 
 			p.SeGWID, p.LocalID, p.OperatorCA = segwID.String, localID.String, ca.String
+			p.AdditionalKE = KeyExchange(additionalKE.String)
 
 			o := byID[id]
 
