@@ -14,7 +14,7 @@ import { errorMessage, useSnackbar } from "@/contexts/SnackbarContext";
 import { useOperatorUpdate } from "@/hooks/useOperatorUpdate";
 import { type Operator, resetIPsec } from "@/queries/operators";
 import { formatDateTime } from "@/utils/dates";
-import { IPSEC_REASONS, IPSEC_STATUS_HELP } from "@/utils/ipsec";
+import { IPSEC_REASONS, IPSEC_STATUS_HELP, KEY_EXCHANGES } from "@/utils/ipsec";
 
 const NONE = "—";
 
@@ -148,6 +148,15 @@ export default function IPsecSection({
         : ipsec.auth === "psk"
           ? "Pre-shared key"
           : "Certificate",
+    },
+    {
+      label: "Additional Key Exchange",
+      help: "The post-quantum key exchange performed after the (EC)DH one.",
+      value: !ipsec
+        ? NONE
+        : ipsec.additional_key_exchange
+          ? KEY_EXCHANGES[ipsec.additional_key_exchange]
+          : muted("None"),
     },
     {
       label: "Local ID",

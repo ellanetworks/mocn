@@ -171,7 +171,7 @@ func TestUpgradeEncryptsExistingSecrets(t *testing.T) {
 	}{
 		{`DROP TABLE signalling_message_settings; DROP TABLE encryption_terms; DROP TABLE encryption_keyring;
 			DROP TABLE encryption_root_wraps; DROP TABLE traffic; DROP TABLE traffic_operators; DROP TABLE traffic_settings;
-			PRAGMA user_version = 4`, nil},
+			ALTER TABLE operator_ipsec DROP COLUMN additional_key_exchange; PRAGMA user_version = 4`, nil},
 		{`INSERT INTO jwt_secret (id, secret) VALUES (1, ?)`, []any{jwt}},
 		{`INSERT INTO oidc_cookie_key (id, key) VALUES (1, ?)`, []any{cookie}},
 		{`UPDATE oidc SET client_secret = 'a client secret' WHERE id = 1`, nil},

@@ -26,6 +26,7 @@ cd "${work}/strongswan-${STRONGSWAN_VERSION}"
   --enable-swanctl \
   --enable-vici \
   --enable-openssl \
+  --enable-ml \
   --enable-random \
   --enable-drbg \
   --enable-nonce \

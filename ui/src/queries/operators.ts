@@ -169,6 +169,8 @@ export interface Operator {
 
 export type IPsecAuth = "certificate" | "psk";
 
+export type KeyExchange = "ml-kem-768" | "ml-kem-1024";
+
 export interface IPsecCertificate {
   origin: "imported" | "generated";
   subject: string;
@@ -193,6 +195,7 @@ export interface IPsec {
   psk_set?: boolean;
   inner_addresses: string[];
   operator_networks: string[];
+  additional_key_exchange?: KeyExchange;
   status?: IPsecStatus;
   certificate?: IPsecCertificate;
   csr?: IPsecCSR;

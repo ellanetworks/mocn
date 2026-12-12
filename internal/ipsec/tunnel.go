@@ -45,6 +45,12 @@ var ikeProposals = []string{
 	"aes128-sha256-prfsha256-modp2048",
 }
 
+// RFC 9370 section 2.2.1
+var additionalKEs = map[db.KeyExchange]string{
+	db.MLKEM768:  "ke1_mlkem768",
+	db.MLKEM1024: "ke1_mlkem1024",
+}
+
 // TS 33.210 clause 5.3.3
 // TS 33.210 clause 5.3.4
 var espProposals = []string{
@@ -56,22 +62,23 @@ var espProposals = []string{
 }
 
 type tunnel struct {
-	OperatorID int64
-	Operator   string
-	SeGW       string
-	SeGWID     string
-	LocalID    string
-	Auth       db.IPsecAuth
-	Leaf       []byte
-	Key        []byte
-	KeyID      string
-	CAs        [][]byte
-	Pinned     [][]byte
-	PSK        string
-	Inner      []netip.Addr
-	Networks   []netip.Prefix
-	LeafExpiry time.Time
-	CAExpiry   time.Time
+	OperatorID   int64
+	Operator     string
+	SeGW         string
+	SeGWID       string
+	LocalID      string
+	Auth         db.IPsecAuth
+	Leaf         []byte
+	Key          []byte
+	KeyID        string
+	CAs          [][]byte
+	Pinned       [][]byte
+	PSK          string
+	Inner        []netip.Addr
+	Networks     []netip.Prefix
+	LeafExpiry   time.Time
+	CAExpiry     time.Time
+	AdditionalKE db.KeyExchange
 }
 
 func connName(id int64) string { return connPrefix + strconv.FormatInt(id, 10) }
@@ -126,7 +133,7 @@ func tunnelOf(o db.Operator) (tunnel, error) {
 
 	t := tunnel{
 		OperatorID: o.ID, Operator: o.Name, SeGW: p.SeGWAddress, SeGWID: p.SeGWID, LocalID: p.LocalID, Auth: p.Auth,
-		PSK: p.PSK, Networks: p.OperatorNetworks,
+		PSK: p.PSK, Networks: p.OperatorNetworks, AdditionalKE: p.AdditionalKE,
 	}
 
 	t.Inner = innerOf(p)
@@ -241,10 +248,24 @@ func keyID(cert *x509.Certificate) (string, error) {
 func (t tunnel) fingerprint() string {
 	h := sha256.New()
 
-	_, _ = fmt.Fprintf(h, "%d|%s|%s|%s|%s|%s|%x|%x|%s|%v|%v|", t.OperatorID, t.SeGW, t.SeGWID, t.LocalID, t.Auth,
-		t.KeyID, t.CAs, t.Pinned, t.PSK, t.Inner, t.Networks)
+	_, _ = fmt.Fprintf(h, "%d|%s|%s|%s|%s|%s|%x|%x|%s|%v|%v|%s|", t.OperatorID, t.SeGW, t.SeGWID, t.LocalID, t.Auth,
+		t.KeyID, t.CAs, t.Pinned, t.PSK, t.Inner, t.Networks, t.AdditionalKE)
 
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+func (t tunnel) ikeProposals() []string {
+	ke, ok := additionalKEs[t.AdditionalKE]
+	if !ok {
+		return ikeProposals
+	}
+
+	out := make([]string, 0, len(ikeProposals))
+	for _, p := range ikeProposals {
+		out = append(out, p+"-"+ke)
+	}
+
+	return out
 }
 
 func (t tunnel) inner(network netip.Prefix) (netip.Addr, bool) {
@@ -361,7 +382,7 @@ func (t tunnel) conn(remote netip.Addr) (*vici.Message, error) {
 	if err := set(conn,
 		"version", "2",
 		"remote_addrs", []string{remote.String()},
-		"proposals", ikeProposals,
+		"proposals", t.ikeProposals(),
 		"rekey_time", "0",
 		"reauth_time", ikeLifetime,
 		"dpd_delay", dpdDelay,
