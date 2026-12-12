@@ -2570,6 +2570,12 @@ components:
             operator_networks or inner_addresses.
           items:
             type: string
+        additional_key_exchange:
+          type: string
+          enum: [ml-kem-768, ml-kem-1024]
+          description: >-
+            A post-quantum key exchange the IKE SA performs in addition to the (EC)DH one (RFC 9370). The SeGW must
+            support it. Missing means (EC)DH only.
         certificate:
           $ref: "#/components/schemas/IPsecCertificateSummary"
         csr:

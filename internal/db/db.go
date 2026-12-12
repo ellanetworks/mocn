@@ -304,6 +304,8 @@ var migrations = []string{
 		retention_days INTEGER NOT NULL CHECK (retention_days BETWEEN 1 AND 365)
 	);
 	INSERT INTO traffic_settings (id, retention_days) VALUES (1, 90);`,
+	`ALTER TABLE operator_ipsec ADD COLUMN additional_key_exchange TEXT
+		CHECK (additional_key_exchange IN ('ml-kem-768', 'ml-kem-1024'));`,
 }
 
 func Open(ctx context.Context, path string, opts ...Option) (*DB, error) {

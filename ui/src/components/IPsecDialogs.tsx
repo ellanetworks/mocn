@@ -6,6 +6,7 @@ import {
   FormControlLabel,
   FormHelperText,
   FormLabel,
+  MenuItem,
   Radio,
   RadioGroup,
   Stack,
@@ -18,7 +19,7 @@ import EditDialog from "@/components/EditDialog";
 import PemField from "@/components/PemField";
 import { useOperatorUpdate } from "@/hooks/useOperatorUpdate";
 import { useTouched } from "@/hooks/useTouched";
-import type { IPsecAuth, Operator } from "@/queries/operators";
+import type { IPsecAuth, KeyExchange, Operator } from "@/queries/operators";
 import {
   generatePSK,
   innerError,
@@ -26,6 +27,7 @@ import {
   type IPsecForm,
   ipsecParams,
   isValidIPsec,
+  KEY_EXCHANGES,
   MAX_OPERATOR_NETWORKS,
   networkErrors,
   pskError,
@@ -262,6 +264,22 @@ export function IPsecFields({
           </Box>
         </Stack>
       </FormControl>
+      <TextField
+        select
+        label="Additional key exchange"
+        value={form.additionalKE}
+        onChange={(e) =>
+          set({ additionalKE: e.target.value as KeyExchange | "" })
+        }
+        helperText="Post-quantum, after the (EC)DH one. The SeGW must support it, or the tunnel stays down."
+      >
+        <MenuItem value="">None</MenuItem>
+        {(Object.keys(KEY_EXCHANGES) as KeyExchange[]).map((k) => (
+          <MenuItem key={k} value={k}>
+            {KEY_EXCHANGES[k]}
+          </MenuItem>
+        ))}
+      </TextField>
     </>
   );
 }

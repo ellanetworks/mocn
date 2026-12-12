@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ellanetworks/mocn/internal/api"
+	"github.com/ellanetworks/mocn/internal/db"
 	"github.com/ellanetworks/mocn/internal/ipsec"
 	"github.com/ellanetworks/mocn/internal/pki"
 )
@@ -181,6 +182,43 @@ func TestOperatorIPsecPSK(t *testing.T) {
 	}
 }
 
+func TestOperatorIPsecAdditionalKeyExchange(t *testing.T) {
+	t.Parallel()
+
+	a := newTestAPI(t)
+
+	if code, result, msg := a.do(t, http.MethodPost, "/api/v1/operators",
+		ipsecOperator(t, "A", "01", "10.45.0.1", pskIPsec("192.0.2.10", "10.45.0.0/16"))); code != http.StatusCreated ||
+		decode[api.Operator](t, result).IPsec.AdditionalKE != "" {
+		t.Fatalf("create = %d %q %s", code, msg, result)
+	}
+
+	hybrid := pskIPsec("192.0.2.10", "10.45.0.0/16")
+	hybrid["additional_key_exchange"] = "ml-kem-768"
+
+	code, result, msg := a.do(t, http.MethodPut, "/api/v1/operators/A", ipsecOperator(t, "A", "01", "10.45.0.1", hybrid))
+	if code != http.StatusOK || decode[api.Operator](t, result).IPsec.AdditionalKE != "ml-kem-768" {
+		t.Fatalf("update = %d %q %s", code, msg, result)
+	}
+
+	if o, err := a.store.GetOperator(t.Context(), "A"); err != nil || o.IPsec.AdditionalKE != db.MLKEM768 {
+		t.Fatalf("stored = %+v, %v", o.IPsec, err)
+	}
+
+	if code, _, msg := a.do(t, http.MethodPut, "/api/v1/operators/A",
+		ipsecOperator(t, "A", "01", "10.45.0.1", pskIPsec("192.0.2.10", "10.45.0.0/16"))); code != http.StatusOK {
+		t.Fatalf("update to none = %d %q", code, msg)
+	}
+
+	want := []string{
+		testAdmin + ": Operator A updated, IPsec changed: additional key exchange to ml-kem-768, PSK",
+		testAdmin + ": Operator A updated, IPsec changed: additional key exchange to none, PSK",
+	}
+	if got := a.auditEvents(t, "update_operator"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("audit = %q", got)
+	}
+}
+
 func TestOperatorIPsecValidation(t *testing.T) {
 	t.Parallel()
 
@@ -227,6 +265,7 @@ func TestOperatorIPsecValidation(t *testing.T) {
 		"bad id":            {with(map[string]any{"local_id": "a b"}), `ipsec.local_id must be an FQDN, an IP address or a DN, not "a b"`},
 		"bad dn":            {with(map[string]any{"local_id": "X=1"}), `ipsec.local_id: attribute "X" is not one of CN, O, OU, C, ST, L and DC`},
 		"bad auth":          {with(map[string]any{"auth": "eap"}), "ipsec.auth must be certificate or psk"},
+		"bad key exchange":  {with(map[string]any{"additional_key_exchange": "ml-kem-512"}), "ipsec.additional_key_exchange must be ml-kem-768 or ml-kem-1024"},
 		"short psk":         {with(map[string]any{"psk": "short"}), "ipsec.psk must be 16 to 256 characters"},
 		"psk with ca":       {with(map[string]any{"operator_ca": operatorCA}), "ipsec.operator_ca is only for auth certificate"},
 		"cert with psk":     {with(map[string]any{"auth": "certificate"}), "ipsec.psk is only for auth psk"},

@@ -387,6 +387,7 @@ const ipsecBody = ({
   psk,
   inner_addresses,
   operator_networks,
+  additional_key_exchange,
 }: IPsec): IPsec => ({
   segw,
   local_id,
@@ -395,6 +396,7 @@ const ipsecBody = ({
   psk,
   inner_addresses,
   operator_networks,
+  additional_key_exchange,
 });
 
 export const coreNodesUp = ({ mmes, amfs }: Operator) => {

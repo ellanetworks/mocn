@@ -46,6 +46,7 @@ This path returns the operators.
 | `ipsec.psk_set`             | boolean | `true` when a pre-shared key is stored. |
 | `ipsec.inner_addresses`     | array   | Ella MOCN's addresses inside the tunnel, IPv4 first. |
 | `ipsec.operator_networks`   | array   | The operator's networks reached through the tunnel. |
+| `ipsec.additional_key_exchange` | string | `ml-kem-768` or `ml-kem-1024`: the key exchange the IKE SA performs in addition to (EC)DH. Absent when none. |
 | `ipsec.certificate`         | object  | The certificate Ella MOCN authenticates with, as in [Get the IPsec Certificate](#get-the-ipsec-certificate). Absent when none is installed. |
 | `ipsec.csr`                 | object  | The pending CSR: `subject` and `sans`. Absent when none is pending. |
 | `ipsec.status`              | object  | State of the tunnel. See [IPsec Status](#ipsec-status). Absent before the first connection attempt. |
@@ -344,6 +345,7 @@ This path creates an operator.
 | `ipsec.psk`                   | string  | With `psk`, unless a key is stored | The pre-shared key. Absent keeps the stored key. |
 | `ipsec.inner_addresses`       | array   | Yes      | Ella MOCN's addresses inside the tunnel, as agreed with the operator. |
 | `ipsec.operator_networks`     | array   | Yes      | The operator's networks reached through the tunnel. |
+| `ipsec.additional_key_exchange` | string | No     | `ml-kem-768` or `ml-kem-1024`: a key exchange the IKE SA performs in addition to (EC)DH. The SeGW must support it. Absent for none. |
 
 ### Sample Request
 
