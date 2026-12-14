@@ -354,8 +354,20 @@ func TestAdditionalKeyExchange(t *testing.T) {
 		t.Fatalf("proposals = %v", got)
 	}
 
+	child := h.f.conns["mocn-1"].Get("children").(*vici.Message).Get("mocn-1-0").(*vici.Message)
+	if got := child.Get("esp_proposals").([]string)[0]; got != "aes128gcm16-ecp256-esn-noesn-ke1_mlkem768-ke1_none" {
+		t.Fatalf("esp_proposals[0] = %v", got)
+	}
+
 	if s := h.status(t, 1); s.State != StateUp {
 		t.Fatalf("status = %+v", s)
+	}
+
+	h.ops[0].IPsec.AdditionalKE = "frodokem"
+	h.pass(t)
+
+	if s := h.status(t, 1); s.State != StateDown || s.Reason != ReasonConfigInvalid {
+		t.Fatalf("status with an unsupported key exchange = %+v", s)
 	}
 }
 

@@ -39,7 +39,10 @@ type DB struct {
 	now         func() time.Time
 }
 
-const readConns = 8
+const (
+	readConns    = 8
+	walSizeLimit = 32 << 20
+)
 
 var migrations = []string{
 	`CREATE TABLE users (
@@ -341,7 +344,9 @@ func (d *DB) openConns(ctx context.Context) error {
 	writer.SetMaxOpenConns(1)
 	writer.SetMaxIdleConns(1)
 
-	for _, pragma := range []string{"PRAGMA wal_autocheckpoint = 0", "PRAGMA temp_store = MEMORY"} {
+	for _, pragma := range []string{
+		"PRAGMA wal_autocheckpoint = 0", "PRAGMA temp_store = MEMORY", fmt.Sprintf("PRAGMA journal_size_limit = %d", walSizeLimit),
+	} {
 		if _, err := writer.ExecContext(ctx, pragma); err != nil {
 			_ = writer.Close()
 			return fmt.Errorf("open database: %w", err)
