@@ -1,8 +1,12 @@
 package db
 
 import (
+	"cmp"
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -217,7 +221,7 @@ func (d *DB) QueryTraffic(ctx context.Context, q TrafficQuery) (_ []TrafficRow, 
 	}
 
 	where := []string{"bucket >= ?", "bucket < ?"}
-	args := []any{q.Start.Unix(), q.End.Unix()}
+	args := []any{0, 0}
 
 	where, args = in(where, args, "operator_id", q.OperatorIDs)
 	where, args = in(where, args, "plmn", q.PLMNs)
@@ -228,36 +232,91 @@ func (d *DB) QueryTraffic(ctx context.Context, q TrafficQuery) (_ []TrafficRow, 
 	query := fmt.Sprintf(`SELECT %s AS t, %s, %s, %s, sum(uplink_bytes), sum(downlink_bytes), sum(uplink_packets),
 		sum(downlink_packets), sum(forwarded_uplink_bytes), sum(forwarded_downlink_bytes),
 		sum(forwarded_uplink_packets), sum(forwarded_downlink_packets)
-		FROM traffic WHERE %s GROUP BY %s ORDER BY %s`,
+		FROM traffic WHERE %s GROUP BY %s`,
 		timeExpr, selected["operator_id"], selected["plmn"], selected["radio"], strings.Join(where, " AND "),
-		strings.Join(group, ", "), strings.Join(group, ", "))
+		strings.Join(group, ", "))
+
+	sums := map[trafficGroup]*TrafficRow{}
+
+	for low, end := q.Start.Unix(), q.End.Unix(); low < end; {
+		high, err := trafficChunkEnd(ctx, d.reader(), low, end)
+		if err != nil {
+			return nil, fmt.Errorf("query traffic: %w", err)
+		}
+
+		args[0], args[1] = low, high
+
+		if err := each(ctx, d.reader(), query, func(s scanner) error {
+			var (
+				r TrafficRow
+				t int64
+			)
+
+			if err := s.Scan(&t, &r.OperatorID, &r.PLMN, &r.Radio, &r.UplinkBytes, &r.DownlinkBytes, &r.UplinkPackets,
+				&r.DownlinkPackets, &r.ForwardedUplinkBytes, &r.ForwardedDownlinkBytes, &r.ForwardedUplinkPackets,
+				&r.ForwardedDownlinkPackets); err != nil {
+				return err
+			}
+
+			key := trafficGroup{time: t, operatorID: r.OperatorID, plmn: r.PLMN, radio: r.Radio}
+			if sum, ok := sums[key]; ok {
+				sum.TrafficVolume = sum.Add(r.TrafficVolume)
+				return nil
+			}
+
+			if q.Step > 0 {
+				r.Time = time.Unix(t, 0).UTC()
+			}
+
+			sums[key] = &r
+
+			return nil
+		}, args...); err != nil {
+			return nil, fmt.Errorf("query traffic: %w", err)
+		}
+
+		low = high
+	}
+
+	keys := slices.SortedFunc(maps.Keys(sums), trafficGroup.compare)
 
 	var out []TrafficRow
 
-	if err := each(ctx, d.reader(), query, func(s scanner) error {
-		var (
-			r TrafficRow
-			t int64
-		)
-
-		if err := s.Scan(&t, &r.OperatorID, &r.PLMN, &r.Radio, &r.UplinkBytes, &r.DownlinkBytes, &r.UplinkPackets,
-			&r.DownlinkPackets, &r.ForwardedUplinkBytes, &r.ForwardedDownlinkBytes, &r.ForwardedUplinkPackets,
-			&r.ForwardedDownlinkPackets); err != nil {
-			return err
-		}
-
-		if q.Step > 0 {
-			r.Time = time.Unix(t, 0).UTC()
-		}
-
-		out = append(out, r)
-
-		return nil
-	}, args...); err != nil {
-		return nil, fmt.Errorf("query traffic: %w", err)
+	for _, k := range keys {
+		out = append(out, *sums[k])
 	}
 
 	return out, nil
+}
+
+var trafficScanRows = 50000
+
+type trafficGroup struct {
+	time       int64
+	operatorID int64
+	plmn       string
+	radio      string
+}
+
+func (g trafficGroup) compare(o trafficGroup) int {
+	return cmp.Or(cmp.Compare(g.time, o.time), cmp.Compare(g.operatorID, o.operatorID), strings.Compare(g.plmn, o.plmn),
+		strings.Compare(g.radio, o.radio))
+}
+
+func trafficChunkEnd(ctx context.Context, q querier, low, end int64) (int64, error) {
+	var bucket int64
+
+	err := q.QueryRowContext(ctx, `SELECT bucket FROM traffic WHERE bucket >= ? AND bucket < ? ORDER BY bucket
+		LIMIT 1 OFFSET ?`, low, end, trafficScanRows).Scan(&bucket)
+	if errors.Is(err, sql.ErrNoRows) {
+		return end, nil
+	}
+
+	if err != nil {
+		return 0, err
+	}
+
+	return max(bucket, low+1), nil
 }
 
 func in[T any](where []string, args []any, column string, values []T) ([]string, []any) {

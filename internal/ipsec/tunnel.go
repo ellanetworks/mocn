@@ -136,6 +136,10 @@ func tunnelOf(o db.Operator) (tunnel, error) {
 		PSK: p.PSK, Networks: p.OperatorNetworks, AdditionalKE: p.AdditionalKE,
 	}
 
+	if _, ok := additionalKEs[t.AdditionalKE]; t.AdditionalKE != "" && !ok {
+		return tunnel{}, fmt.Errorf("additional key exchange %q is not supported", t.AdditionalKE)
+	}
+
 	t.Inner = innerOf(p)
 
 	if p.Auth != db.IPsecCertificate {
@@ -260,9 +264,23 @@ func (t tunnel) ikeProposals() []string {
 		return ikeProposals
 	}
 
-	out := make([]string, 0, len(ikeProposals))
-	for _, p := range ikeProposals {
-		out = append(out, p+"-"+ke)
+	return withSuffix(ikeProposals, "-"+ke)
+}
+
+// RFC 9370 section 2.2.4
+func (t tunnel) espProposals() []string {
+	ke, ok := additionalKEs[t.AdditionalKE]
+	if !ok {
+		return espProposals
+	}
+
+	return withSuffix(espProposals, "-"+ke+"-ke1_none")
+}
+
+func withSuffix(proposals []string, suffix string) []string {
+	out := make([]string, 0, len(proposals))
+	for _, p := range proposals {
+		out = append(out, p+suffix)
 	}
 
 	return out
@@ -360,7 +378,7 @@ func (t tunnel) conn(remote netip.Addr) (*vici.Message, error) {
 			"mode", "tunnel",
 			"local_ts", []string{netip.PrefixFrom(src, src.BitLen()).String()},
 			"remote_ts", []string{n.String()},
-			"esp_proposals", espProposals,
+			"esp_proposals", t.espProposals(),
 			"rekey_time", childLifetime,
 			"start_action", "none",
 			"dpd_action", "clear",

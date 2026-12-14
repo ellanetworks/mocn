@@ -184,8 +184,8 @@ func TestIntegration(t *testing.T) {
 	}
 
 	t.Run("an additional ML-KEM-768 key exchange", func(t *testing.T) {
-		e.segwIKE = "aes128gcm16-prfsha256-ecp256-ke1_mlkem768"
-		defer func() { e.segwIKE = "" }()
+		e.segwIKE, e.segwESP = "aes128gcm16-prfsha256-ecp256-ke1_mlkem768", "aes128gcm16-ecp256-ke1_mlkem768"
+		defer func() { e.segwIKE, e.segwESP = "", "" }()
 
 		before := e.ikeID(t)
 
@@ -201,6 +201,13 @@ func TestIntegration(t *testing.T) {
 		if got := e.ikeKE(t); got != "ECP_256/ML_KEM_768" {
 			t.Fatalf("key exchanges = %q", got)
 		}
+
+		if err := call(t.Context(), e.segw, "rekey", "child", "net"); err != nil {
+			t.Fatal(err)
+		}
+
+		waitUntil(t, upTimeout, func() bool { return e.childKE(t) == "ECP_256/ML_KEM_768" })
+		e.sctp(t, coreIPv4, innerIPv4)
 	})
 
 	t.Run("an additional key exchange the SeGW does not support", func(t *testing.T) {
@@ -782,6 +789,47 @@ func (e *integration) ikeKE(t *testing.T) string {
 			ake, _ := sa.Get("ake1").(string)
 
 			return dh + "/" + ake
+		}
+	}
+
+	return ""
+}
+
+func (e *integration) childKE(t *testing.T) string {
+	t.Helper()
+
+	msgs, err := e.dialElla(t).Stream(t.Context(), "list-sas", "list-sa", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, m := range msgs {
+		sa, ok := m.Get(connName(1)).(*vici.Message)
+		if !ok {
+			continue
+		}
+
+		children, _ := sa.Get("child-sas").(*vici.Message)
+		if children == nil {
+			continue
+		}
+
+		for _, k := range children.Keys() {
+			c, _ := children.Get(k).(*vici.Message)
+			if c == nil {
+				continue
+			}
+
+			if state, _ := c.Get("state").(string); state != "INSTALLED" {
+				continue
+			}
+
+			dh, _ := c.Get("dh-group").(string)
+			ake, _ := c.Get("ake1").(string)
+
+			if ake != "" {
+				return dh + "/" + ake
+			}
 		}
 	}
 
