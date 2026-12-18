@@ -544,8 +544,6 @@ func (e *integration) startSeGW() {
 func (e *integration) segwUse(t *testing.T, cert *x509.Certificate) {
 	t.Helper()
 
-	_ = terminate(t.Context(), e.segw, "ella")
-
 	if err := call(t.Context(), e.segw, "clear-creds"); err != nil {
 		t.Fatal(err)
 	}
@@ -582,6 +580,8 @@ func (e *integration) segwUse(t *testing.T, cert *x509.Certificate) {
 	if err := resp.Err(); err != nil {
 		t.Fatal(err)
 	}
+
+	_ = terminate(t.Context(), e.segw, "ella")
 }
 
 func (e *integration) startElla() {
@@ -798,6 +798,8 @@ func (e *integration) ikeKE(t *testing.T) string {
 func (e *integration) childKE(t *testing.T) string {
 	t.Helper()
 
+	var ke string
+
 	msgs, err := e.dialElla(t).Stream(t.Context(), "list-sas", "list-sa", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -827,13 +829,15 @@ func (e *integration) childKE(t *testing.T) string {
 			dh, _ := c.Get("dh-group").(string)
 			ake, _ := c.Get("ake1").(string)
 
-			if ake != "" {
-				return dh + "/" + ake
+			if ake == "" {
+				return ""
 			}
+
+			ke = dh + "/" + ake
 		}
 	}
 
-	return ""
+	return ke
 }
 
 func (e *integration) sctp(t *testing.T, core, inner string) {
