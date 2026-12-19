@@ -329,17 +329,17 @@ func Open(ctx context.Context, path string, opts ...Option) (*DB, error) {
 	return d, nil
 }
 
-const dsnParams = "_foreign_keys=on&_journal_mode=WAL&_busy_timeout=5000&_stmt_cache_size=64"
+const (
+	dsnParams      = "_foreign_keys=on&_journal_mode=WAL&_busy_timeout=5000"
+	stmtCacheParam = "&_stmt_cache_size=64"
+)
 
 func dsn(path string) string {
 	return "file:" + (&url.URL{Path: path}).EscapedPath()
 }
 
 func (d *DB) openConns(ctx context.Context) error {
-	writer, err := sql.Open("sqlite3", dsn(d.path)+"?"+dsnParams+"&_txlock=immediate")
-	if err != nil {
-		return fmt.Errorf("open database: %w", err)
-	}
+	writer := sql.OpenDB(writerConnector{dsn: dsn(d.path) + "?" + dsnParams + "&_txlock=immediate"})
 
 	writer.SetMaxOpenConns(1)
 	writer.SetMaxIdleConns(1)
@@ -365,7 +365,7 @@ func (d *DB) openConns(ctx context.Context) error {
 		return err
 	}
 
-	reader, err := sql.Open("sqlite3", dsn(d.path)+"?"+dsnParams+"&_query_only=1")
+	reader, err := sql.Open(driverName, dsn(d.path)+"?"+dsnParams+stmtCacheParam+"&_query_only=1")
 	if err != nil {
 		_ = writer.Close()
 		return fmt.Errorf("open database: %w", err)

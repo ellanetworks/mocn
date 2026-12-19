@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-
-	"github.com/mattn/go-sqlite3"
 )
 
 const encryptionSchema = 5
@@ -85,15 +83,15 @@ func copyPages(ctx context.Context, src *sql.Conn, dest string) error {
 
 func backupInto(dest, src *sql.Conn) error {
 	return src.Raw(func(s any) error {
-		srcRaw, ok := s.(*sqlite3.SQLiteConn)
-		if !ok {
-			return fmt.Errorf("unexpected driver connection %T", s)
+		srcRaw, err := rawConn(s)
+		if err != nil {
+			return err
 		}
 
 		return dest.Raw(func(d any) error {
-			dstRaw, ok := d.(*sqlite3.SQLiteConn)
-			if !ok {
-				return fmt.Errorf("unexpected driver connection %T", d)
+			dstRaw, err := rawConn(d)
+			if err != nil {
+				return err
 			}
 
 			b, err := dstRaw.Backup("main", srcRaw, "main")
