@@ -1,85 +1,81 @@
 ---
-description: Reference for performance results - datapath throughput, packet rate, latency, CPU and memory with user-plane aggregation, and signalling rate, latency and memory.
+description: Reference for performance results - datapath throughput, CPU, latency and memory with user-plane aggregation, and signalling rate, latency and memory.
 ---
 
 # Performance
 
 This reference document contains performance test results of Ella MOCN's datapath with [user-plane aggregation](../explanation/user_plane_aggregation_with_ebpf.md), and of its signalling.
 
-On a 16-vCPU virtual machine, Ella MOCN forwards 15 Gbps of subscriber traffic at 0% loss using about 3 vCPUs, adds under 0.1 ms of round-trip latency, and uses about 490 MiB of memory with 100,000 sessions. On a 20-core host, it relays 17,000 4G attaches or 11,000 5G registrations per second with user-plane aggregation.
+On a 96-vCPU virtual machine, Ella MOCN relays 230 Gbps of subscriber traffic at 0% loss, and adds about 0.1 ms of one-way latency. On a 20-core host, it relays 17,000 4G attaches or 11,000 5G registrations per second with user-plane aggregation.
 
 ## Datapath
 
-### Throughput
+### Throughput by packet size
 
-The following table outlines Ella MOCN's user-plane throughput at 0% loss, in millions of packets per second (Mpps) and gigabits per second (Gbps), for subscriber IP packets of 46, 494 and 1456 bytes:
+The following table outlines Ella MOCN's uplink throughput at 0% loss for different packet sizes:
 
-<div class="grouped-rows" markdown>
-<table>
-  <thead>
-    <tr>
-      <th rowspan="2">Network</th>
-      <th rowspan="2">Direction</th>
-      <th colspan="3">Throughput (Mpps)</th>
-      <th colspan="3">Throughput (Gbps)</th>
-    </tr>
-    <tr>
-      <th>46 B</th>
-      <th>494 B</th>
-      <th>1456 B</th>
-      <th>46 B</th>
-      <th>494 B</th>
-      <th>1456 B</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr><td rowspan="2">4G</td><td>Uplink</td><td>1.95</td><td>1.87</td><td>1.29</td><td>0.72</td><td>7.41</td><td>15.0</td></tr>
-    <tr><td>Downlink</td><td>1.64</td><td>1.92</td><td>1.38</td><td>0.60</td><td>7.60</td><td>16.1</td></tr>
-  </tbody>
-  <tbody>
-    <tr><td rowspan="2">5G</td><td>Uplink</td><td>1.76</td><td>1.36</td><td>1.20</td><td>0.65</td><td>5.37</td><td>14.0</td></tr>
-    <tr><td>Downlink</td><td>1.85</td><td>1.38</td><td>1.32</td><td>0.68</td><td>5.46</td><td>15.3</td></tr>
-  </tbody>
-</table>
-</div>
+| Packet size (B) | Throughput (Mpps) | Throughput (Gbps) |
+| --------------- | ----------------- | ----------------- |
+| 64              | 19.8              | 10.1              |
+| 512             | 19.8              | 80.9              |
+| 1456            | 19.8              | 230               |
 
 /// table-caption | <
-User-plane throughput at 0% loss
+Uplink throughput at 0% loss by packet size
 ///
 
-The packet size represents only the IP packet for the subscribers and ignores Ethernet and GTP-U encapsulation.
+The packet size is the subscriber IP packet, without Ethernet and GTP-U encapsulation.
 
-All packets through Ella MOCN were relayed by the eBPF fast path: `ellamocn_user_plane_slow_path_packets_total` and `ellamocn_user_plane_dropped_packets_total` stayed at 0.
+### Throughput by direction
 
-### Latency (Round-trip)
+The following table outlines Ella MOCN's throughput at 0% loss for uplink, downlink, and both directions at once, with 1456-byte packets:
 
-The following table outlines the user-plane round-trip latency:
-
-| Path              | Average (ms) | Best (ms) | Worst (ms) | Mean Deviation (ms) | p99 (ms) |
-| ----------------- | ------------ | --------- | ---------- | ------------------- | -------- |
-| Through Ella MOCN | 0.264        | 0.204     | 1.135      | 0.028               | 0.432    |
-| Direct            | 0.179        | 0.114     | 0.637      | 0.022               | 0.276    |
+| Direction       | Throughput (Gbps) | Throughput (Mpps) |
+| --------------- | ----------------- | ----------------- |
+| Uplink          | 230               | 19.8              |
+| Downlink        | 230               | 19.8              |
+| Both directions | 230 (115 + 115)   | 19.8 (9.9 + 9.9)  |
 
 /// table-caption | <
-User-plane round-trip latency
+Throughput at 0% loss by direction
 ///
 
-The value represents the round-trip time from a radio to the operator's S-GW and back.
+All packets through Ella MOCN were relayed by the eBPF fast path.
 
 ### CPU
 
-The following table outlines the CPU used on the Ella MOCN host at the throughput above, in vCPUs:
+The following table outlines the CPU used on the Ella MOCN host, with traffic in both directions and 1456-byte packets:
 
-| Direction | 46 B | 494 B | 1456 B |
-| --------- | ---- | ----- | ------ |
-| Uplink    | 2.8  | 2.9   | 2.6    |
-| Downlink  | 2.3  | 3.0   | 2.7    |
+| Throughput (Gbps) | CPU (vCPUs) |
+| ----------------- | ----------- |
+| 184               | 23.6        |
+| 230               | 27.6        |
 
 /// table-caption | <
-CPU on the Ella MOCN host (vCPUs)
+CPU on the Ella MOCN host
 ///
 
-No vCPU exceeded 77%.
+The CPU is the busy time of all vCPUs of the host, wall time minus idle time from `/proc/stat`, averaged over the trial.
+
+### Latency
+
+The following table outlines the one-way user-plane latency, through Ella MOCN and direct, with traffic in both directions and 1456-byte packets:
+
+| Path              | Throughput (Gbps) | Average (µs) | p99 (µs) | Max (µs) |
+| ----------------- | ----------------- | ------------ | -------- | -------- |
+| Direct            | —                 | 24           | 20       | 82       |
+| Through Ella MOCN | 2.5               | 133          | 200      | 380      |
+| Through Ella MOCN | 46                | 101          | 200      | 444      |
+| Through Ella MOCN | 92                | 90           | 200      | 332      |
+| Through Ella MOCN | 139               | 86           | 100      | 299      |
+| Through Ella MOCN | 185               | 94           | 100      | 341      |
+| Through Ella MOCN | 231               | 106          | 200      | 385      |
+
+/// table-caption | <
+One-way user-plane latency
+///
+
+The value is the time from a radio's traffic generator, through Ella MOCN, to the operator's S-GW traffic generator. Direct goes from the radio network to the operator network without Ella MOCN.
 
 ### Memory
 
@@ -110,31 +106,29 @@ eBPF map memory is kernel memory and is not part of the process RSS.
 
 ### Methodology
 
-We performed performance tests with Ella MOCN on Google Cloud, with three virtual machines in the same zone, of the following specifications:
+We performed the throughput, CPU and latency tests on AWS, in one availability zone, with the following virtual machines:
 
-- **Machine type**: n2-standard-16 (16 vCPUs, 64 GB RAM)
-- **OS**: Ubuntu 26.04 LTS, kernel 7.0.0-1017-gcp
-- **NICs**: 2 x gVNIC, 4 receive and 4 transmit queues each, MTU 1500
-- **Networks**: one for the radios and one for the operator
+| Component         | Value                                                                    |
+| ----------------- | ------------------------------------------------------------------------ |
+| Ella MOCN         | `c8gn.24xlarge`: 96 vCPUs, arm64, 300 Gbps, 128 ENA queues per interface |
+| OS                | Ubuntu 24.04 LTS                                                         |
+| Traffic generator | [TRex](https://trex-tgn.cisco.com) v3.08 on 4 × `c8in.24xlarge`          |
+| Fake RAN and core | `mocnperf` on one `c8g.2xlarge`                                          |
+| Operators         | 4, each with its own MME and 4 S-GW addresses                            |
+| Radios            | 32 eNBs, 8 per operator                                                  |
+| Sessions          | 10,000, one E-RAB each                                                   |
+| Trial duration    | 10 seconds, 30 seconds for latency                                       |
+| Pass criteria     | < 0.01% loss in Ella MOCN, < 0.1% loss before Ella MOCN                  |
 
-The Ella MOCN host had `ran.user_plane.enabled` set to `true`, the `forward` chain policy of nftables set to drop, its NIC interrupts spread over all vCPUs, and the `nohz=off` kernel parameter.
+/// table-caption | <
+Datapath test environment
+///
 
-The tests used `mocnperf`, in the `perf/` directory of the Ella MOCN repository: fake eNBs and a fake MME (4G), or fake gNBs and a fake AMF (5G), set up the sessions through Ella MOCN, a generator sent GTP-U from `AF_PACKET` sockets, and an XDP program counted the packets received.
+Ella MOCN had `ran.user_plane.enabled` set to `true`, the `forward` chain policy of nftables set to drop, and its NIC interrupts spread over all vCPUs. The radios and the operators were on separate networks, without IPsec.
 
-Test parameters:
+The memory tests ran on a Google Cloud `n2-standard-16`.
 
-- **Sessions**: 1024, one E-RAB each
-- **Radios**: 64, each at its own address
-- **S-GWs**: 16 addresses
-- **Search**: highest rate at 0% loss (RFC 2544), binary search with 5-second trials and 2% resolution
-- **Confirmation**: 10 seconds at 0% loss
-- **Runs**: 1
-
-Latency test parameters:
-
-- **Probes**: 1000 per round, one every 10 ms
-- **Rounds**: 5 through Ella MOCN and 5 direct, alternating, median
-- **Packet size**: 84 B
+The Terraform plan and test scripts are in [`perf/`](https://github.com/ellanetworks/mocn/tree/main/perf).
 
 ## Signalling
 

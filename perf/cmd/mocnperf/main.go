@@ -102,6 +102,7 @@ func runRAN(ctx context.Context, log *slog.Logger, args []string) error {
 	mocn := fs.String("mocn", "", "Ella MOCN signalling address")
 	radios := fs.String("radios", "", "first radio address, e.g. 10.60.0.64")
 	count := fs.Int("count", 1, "number of radios, at consecutive addresses")
+	userPlane := fs.String("user-plane", "", "first radio user-plane address, if not the radio address, e.g. 10.60.1.64")
 	sessions := fs.Int("sessions", 1, "number of UE sessions across the radios")
 	window := fs.Int("window", 16, "session setups in flight per radio")
 	plmn := fs.String("plmn", "00101", "PLMN, MCC then MNC")
@@ -121,6 +122,14 @@ func runRAN(ctx context.Context, log *slog.Logger, args []string) error {
 		return err
 	}
 
+	var gtpu []netip.Addr
+
+	if *userPlane != "" {
+		if gtpu, err = consecutive(*userPlane, *count); err != nil {
+			return err
+		}
+	}
+
 	p, err := parsePLMN(*plmn)
 	if err != nil {
 		return err
@@ -129,7 +138,8 @@ func runRAN(ctx context.Context, log *slog.Logger, args []string) error {
 	start := time.Now()
 
 	r, err := fake.StartRAN(ctx, fake.RANConfig{
-		Proto: *proto, PLMN: p, MOCN: m, Radios: addrs, Sessions: *sessions, Window: *window, Logger: log,
+		Proto: *proto, PLMN: p, MOCN: m, Radios: addrs, UserPlane: gtpu, Sessions: *sessions, Window: *window,
+		Logger: log,
 	})
 	if err != nil {
 		return err
@@ -170,6 +180,7 @@ func runCore(ctx context.Context, log *slog.Logger, args []string) error {
 	sctpAddr := fs.String("sctp", "", "MME and AMF address")
 	gateways := fs.String("gateways", "", "first S-GW/UPF address")
 	count := fs.Int("count", 1, "number of S-GW/UPF addresses, consecutive, assigned to sessions in turn")
+	noReflect := fs.Bool("no-reflect", false, "do not reflect GTP-U, when another host owns the S-GW/UPF addresses")
 	plmn := fs.String("plmn", "00101", "PLMN, MCC then MNC")
 	out := fs.String("out", "", "file to write the sessions to, as JSON, on exit")
 
@@ -192,7 +203,9 @@ func runCore(ctx context.Context, log *slog.Logger, args []string) error {
 		return err
 	}
 
-	c, err := fake.StartCore(ctx, fake.CoreConfig{PLMN: p, Listen: a, Gateways: gws, Logger: log})
+	c, err := fake.StartCore(ctx, fake.CoreConfig{
+		PLMN: p, Listen: a, Gateways: gws, NoReflect: *noReflect, Logger: log,
+	})
 	if err != nil {
 		return err
 	}

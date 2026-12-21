@@ -19,16 +19,20 @@ const (
 	setupTimeout = 30 * time.Second
 )
 
-var errIncomplete = errors.New("sessions not all established")
+var (
+	errIncomplete = errors.New("sessions not all established")
+	errUserPlane  = errors.New("user-plane addresses must match the radios")
+)
 
 type RANConfig struct {
-	Proto    string
-	PLMN     db.PLMN
-	MOCN     netip.Addr
-	Radios   []netip.Addr
-	Sessions int
-	Window   int
-	Logger   *slog.Logger
+	Proto     string
+	PLMN      db.PLMN
+	MOCN      netip.Addr
+	Radios    []netip.Addr
+	UserPlane []netip.Addr
+	Sessions  int
+	Window    int
+	Logger    *slog.Logger
 }
 
 type RAN struct {
@@ -45,9 +49,17 @@ func StartRAN(ctx context.Context, cfg RANConfig) (*RAN, error) {
 		return nil, err
 	}
 
+	if len(cfg.UserPlane) > 0 && len(cfg.UserPlane) != len(cfg.Radios) {
+		return nil, fmt.Errorf("%w: %d for %d radios", errUserPlane, len(cfg.UserPlane), len(cfg.Radios))
+	}
+
 	r := &RAN{sockets: map[netip.Addr]*net.UDPConn{}, pings: newPinger()}
 
 	for _, a := range cfg.Radios {
+		if len(cfg.UserPlane) > 0 {
+			break
+		}
+
 		c, err := listenGTPU(a)
 		if err != nil {
 			r.Close()
@@ -142,8 +154,13 @@ func (r *RAN) radio(ctx context.Context, proto radioProto, cfg RANConfig, idx in
 	window := make(chan struct{}, cfg.Window)
 	done := make(chan error, 1)
 
+	gtpu := local
+	if len(cfg.UserPlane) > 0 {
+		gtpu = cfg.UserPlane[idx]
+	}
+
 	go func() {
-		done <- r.establish(conn, proto, local, idx, count, window, ueInfo, buf)
+		done <- r.establish(conn, proto, gtpu, idx, count, window, ueInfo, buf)
 	}()
 
 	for ue := range count {

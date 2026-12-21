@@ -14,10 +14,11 @@ import (
 )
 
 type CoreConfig struct {
-	PLMN     db.PLMN
-	Listen   netip.Addr
-	Gateways []netip.Addr
-	Logger   *slog.Logger
+	PLMN      db.PLMN
+	Listen    netip.Addr
+	Gateways  []netip.Addr
+	NoReflect bool
+	Logger    *slog.Logger
 }
 
 type Core struct {
@@ -42,12 +43,14 @@ func StartCore(ctx context.Context, cfg CoreConfig) (*Core, error) {
 		return nil, err
 	}
 
-	c.gtpu, err = net.ListenUDP("udp", &net.UDPAddr{Port: packet.Port})
-	if err != nil {
-		return nil, err
-	}
+	if !cfg.NoReflect {
+		c.gtpu, err = net.ListenUDP("udp", &net.UDPAddr{Port: packet.Port})
+		if err != nil {
+			return nil, err
+		}
 
-	go Reflect(c.gtpu, c.ues.lookup)
+		go Reflect(c.gtpu, c.ues.lookup)
+	}
 
 	for _, p := range []coreProto{s1c, ngc} {
 		var lc sctp.ListenConfig

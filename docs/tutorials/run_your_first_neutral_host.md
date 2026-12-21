@@ -1,8 +1,8 @@
 ---
-description: Share a real 4G radio between two operators' cores through Ella MOCN, and attach a phone of each operator.
+description: Run a neutral host with Ella MOCN, sharing one 4G radio between two operators' cores (RAN sharing), and attach a phone of each operator.
 ---
 
-# Connect Your First Radio
+# Run Your First Neutral Host
 
 In this tutorial, we will run two operators' 4G cores and Ella MOCN on one machine, connect a 4G radio to Ella MOCN, and attach a phone of each operator to its own core through that radio. Ella Core is the core of both operators.
 
