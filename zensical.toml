@@ -14,7 +14,7 @@ nav = [
   { "Home" = "index.md" },
   { "Tutorials" = [
     "tutorials/index.md",
-    { "Connect Your First Radio" = "tutorials/connect_your_first_radio.md" },
+    { "Run Your First Neutral Host" = "tutorials/run_your_first_neutral_host.md" },
   ] },
   { "How-to Guides" = [
     "how_to/index.md",

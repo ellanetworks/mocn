@@ -2,4 +2,4 @@
 
 These tutorials are a hands-on introduction to Ella MOCN.
 
-- [Connect Your First Radio](connect_your_first_radio.md)
+- [Run Your First Neutral Host](run_your_first_neutral_host.md)

@@ -8,7 +8,7 @@
 
 **Ella MOCN** integrates your neutral host radio network with mobile operators. It is a Multi-Operator Core Network (MOCN) gateway: your radios connect to Ella MOCN, and Ella MOCN connects them to each operator's core.
 
-[Get Started Now!](https://docs.ellanetworks.com/mocn/tutorials/connect_your_first_radio/)
+[Get Started Now!](https://docs.ellanetworks.com/mocn/tutorials/run_your_first_neutral_host/)
 
 ## Key Features
 
