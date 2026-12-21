@@ -144,6 +144,16 @@ func (d *ebpfDatapath) attachLocked(l netlink.Link) error {
 	d.log.Info("user-plane program attached", slog.String("interface", name), slog.Int("index", index),
 		slog.Bool("xfrm", flags&ifaceXFRM != 0))
 
+	which, err := setFIFOQdisc(l)
+	switch {
+	case err != nil:
+		d.log.Warn("could not set a FIFO egress qdisc on a user-plane interface: its current qdisc may drop relayed "+
+			"packets at high rates", slog.String("interface", name), slog.String("error", err.Error()))
+	case which != "":
+		d.log.Info("set a FIFO egress qdisc on a user-plane interface", slog.String("interface", name),
+			slog.String("qdisc", which))
+	}
+
 	return nil
 }
 

@@ -79,7 +79,7 @@ mocn_up() {
     wan=$MOCN_WAN_IP
     sec="PSK=$(cat "$BUILD/psk") SEGW_ADDRS='$SEGW_ADDRS' INNER='$INNER_ADDRS' GWS='$GATEWAY_FIRST'"
   fi
-  on mocn "MGMT_IP=$MOCN_MGMT_IP RAN_IP=$MOCN_RAN_IP OP_IP=$MOCN_OP_IP WAN_IP=$wan QDISC=${QDISC:-default} bash /tmp/perf/mocn-setup.sh"
+  on mocn "MGMT_IP=$MOCN_MGMT_IP RAN_IP=$MOCN_RAN_IP OP_IP=$MOCN_OP_IP WAN_IP=$wan bash /tmp/perf/mocn-setup.sh"
   local env="PROTO=$PROTO MOCN=$MOCN_MGMT_IP MMES='$MMES' SIG='$RADIO_SIG_FIRST' UP='$RADIO_UP_FIRST' GWS='$GATEWAY_FIRST' RADIOS=$RADIOS_PER_TREX GATEWAYS=$GATEWAYS_PER_TREX SESSIONS=$SESSIONS"
   on ctl "STAGE=cores $env bash /tmp/perf/ctl-setup.sh"
   on mocn "MMES='$MMES' $sec bash /tmp/perf/operators.sh"

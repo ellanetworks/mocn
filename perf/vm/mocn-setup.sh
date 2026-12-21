@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 : "${MGMT_IP:?}" "${RAN_IP:?}" "${OP_IP:?}"
-QDISC=${QDISC:-default}
 ifof() { ip -4 -o addr show | awk -v a="$1" 'index($4,a"/")==1{print $2}'; }
 cidr() { ip -4 -o addr show | awk -v a="$1" 'index($4,a"/")==1{print $4}'; }
 maxq() { ethtool -l "$1" | awk '/maximums/{f=1} /Current/{f=0} f&&/^(RX|Combined):/{if($2+0>m)m=$2+0} END{print m}'; }
@@ -61,13 +60,6 @@ for p in "$RAN $(cidr "$RAN_IP") $RAN_IP" "$OP $(cidr "$OP_IP") $OP_IP"; do
   net=$(python3 -c 'import ipaddress,sys; print(ipaddress.ip_interface(sys.argv[1]).network)' "$2")
   sudo ip route replace "$net" dev "$1" proto kernel scope link src "$3" metric 50
 done
-if [ "$QDISC" = fifo ]; then
-  for i in $RAN $OP $WAN; do
-    sudo tc qdisc replace dev "$i" root handle 1: mq
-    n=$(ls -d /sys/class/net/$i/queues/tx-* | wc -l)
-    for q in $(seq 1 "$n"); do sudo tc qdisc replace dev "$i" parent 1:$(printf '%x' "$q") pfifo_fast; done
-  done
-fi
 sudo sysctl -qw net.core.netdev_max_backlog=182757
 sudo systemctl stop irqbalance 2>/dev/null || true
 cpu=0
